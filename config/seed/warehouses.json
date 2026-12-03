@@ -1,0 +1,97 @@
+{
+  "_说明": "仓库主数据种子。顺序 = 对外展示与导出顺序。history_codes / history_names = 历史数据里出现过、需要并入本仓的仓码和仓名（迁仓/并仓：9039鄂州→荆门、9035旧天津→天津、9036佛山→南宁）。离线构建按它把历史销量/库存归到当前仓。配置中心上线后迁入数据库。",
+  "warehouses": [
+    {
+      "name": "嘉定",
+      "model_code": 9037,
+      "receive_code": 9037,
+      "order_col": "上海嘉定直营仓A31203A",
+      "sccp_name": "电商上海嘉定直营仓",
+      "history_codes": [
+        9037
+      ],
+      "history_names": [
+        "上海嘉定仓库",
+        "嘉定电商仓"
+      ]
+    },
+    {
+      "name": "奉贤",
+      "model_code": 9034,
+      "receive_code": 9034,
+      "order_col": "上海奉贤直营仓A31105A",
+      "sccp_name": "电商上海直营仓",
+      "history_codes": [
+        9034
+      ],
+      "history_names": [
+        "上海奉贤仓库",
+        "奉贤电商仓"
+      ]
+    },
+    {
+      "name": "荆门",
+      "model_code": 9031,
+      "receive_code": 9031,
+      "order_col": "荆门仓库A31155A",
+      "sccp_name": "电商荆门直营仓",
+      "history_codes": [
+        9031,
+        9039
+      ],
+      "history_names": [
+        "荆门直营仓库",
+        "荆门电商仓",
+        "武汉退货仓",
+        "鄂州电商仓"
+      ]
+    },
+    {
+      "name": "天津",
+      "model_code": 9040,
+      "receive_code": 9040,
+      "order_col": "天津仓库A31160A",
+      "sccp_name": "电商天津直营仓",
+      "history_codes": [
+        9040,
+        9035
+      ],
+      "history_names": [
+        "天津电商仓库",
+        "天津电商仓"
+      ]
+    },
+    {
+      "name": "南宁",
+      "model_code": 9042,
+      "receive_code": 9042,
+      "order_col": "南宁电商仓A31153A",
+      "sccp_name": "南宁电商仓",
+      "history_codes": [
+        9042,
+        9036
+      ],
+      "history_names": [
+        "南宁电商仓",
+        "广州直营仓库",
+        "佛山电商仓"
+      ]
+    }
+  ],
+  "region_groups": {
+    "_说明": "区域组 → 发货仓。省仓对应关系.csv 的「仓库」列其实是区域组标签。组内多仓时按各仓历史销量比例拆分地区需求。顺序影响报表输出顺序。",
+    "湖北": [
+      "荆门"
+    ],
+    "广东": [
+      "南宁"
+    ],
+    "天津": [
+      "天津"
+    ],
+    "上海": [
+      "嘉定",
+      "奉贤"
+    ]
+  }
+}

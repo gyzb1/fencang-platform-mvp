@@ -1,0 +1,24 @@
+{
+  "_说明": "全局参数种子（来源 V4 allocation_service 常量与 GEO_DEBIAS / REGION_REWEIGHT 环境变量）。",
+  "default_lead": 1,
+  "big_categories": ["鞋", "服装", "配件", "器材", "推广品"],
+  "qfl_default": 2000,
+  "qfl_fallback": {"main_wh": "奉贤", "sub_wh": "天津", "sub_min_share": 0.27},
+  "geo_debias": {"enabled": false, "skip_dalei": ["推广品"]},
+  "region_weight": {
+    "enabled": false,
+    "mode": "conservative",
+    "moved_province": "山东省",
+    "moved_cities": ["临沂市", "日照市", "潍坊市", "枣庄市"],
+    "receiver": ["嘉定", "奉贤"],
+    "donors": {"conservative": ["天津"], "full": ["荆门", "天津", "南宁"]},
+    "base": {
+      "_口径": "2026 全年，顺丰承运，事业部=电商事业部；[该仓总发货, 该仓发往迁出地区]（件）",
+      "嘉定": [3685500, 98472],
+      "奉贤": [3121083, 80585],
+      "荆门": [7865112, 77468],
+      "天津": [3238979, 227831],
+      "南宁": [2507926, 6681]
+    }
+  }
+}

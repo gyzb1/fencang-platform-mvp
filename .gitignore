@@ -1,0 +1,25 @@
+# 运行时文件（数据库、缓存、日志、对外接口主密钥）
+workspace/
+secret.key
+initial_admin.txt
+initial_admin.txt.*
+__pycache__/
+*.pyc
+.DS_Store
+
+# 运行环境与构建产物（首次运行时自动创建 / 构建）
+venv/
+web/node_modules/
+web/dist/
+
+# 本机 Claude 设置
+.claude/settings.local.json
+
+# 数据（不进版本库，单独分发）：
+#   data/    原始数据（dw_temp.*.data）+ 业务表格 + V4 计算记录
+#   models/  初始模型（V4 训练）
+#   tests/golden/inputs、cases  黄金基线用的 17 笔真实订单及其分仓结果
+/data/
+/models/
+tests/golden/inputs/
+tests/golden/cases/

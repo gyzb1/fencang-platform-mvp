@@ -1,0 +1,43 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "fencang-platform",
+      "runtimeExecutable": "./venv/bin/python",
+      "runtimeArgs": [
+        "-m",
+        "uvicorn",
+        "service.app:create_app",
+        "--factory",
+        "--app-dir",
+        ".",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8100"
+      ],
+      "port": 8100
+    },
+    {
+      "name": "fencang-platform-test",
+      "runtimeExecutable": "./venv/bin/python",
+      "runtimeArgs": [
+        "-m",
+        "uvicorn",
+        "service.app:create_app",
+        "--factory",
+        "--app-dir",
+        ".",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8101"
+      ],
+      "env": {
+        "FENCANG_DATABASE_URL": "sqlite:///workspace/ui-test/ui-test.db",
+        "FENCANG_RUNS_DIR": "workspace/ui-test/model-runs"
+      },
+      "port": 8101
+    }
+  ]
+}

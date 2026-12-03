@@ -1,0 +1,54 @@
+/*
+ * UI 设计令牌 v1
+ * 使用方式：在应用入口引入此文件，并在页面根节点添加 .ds-b 或 .ds-c。
+ * 颜色必须优先引用 token，避免在业务代码中直接写十六进制色值。
+ */
+
+:root {
+  --font-sans: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --duration-fast: 150ms;
+  --duration-normal: 250ms;
+}
+
+.ds-b {
+  --color-primary: #2563eb;
+  --color-primary-hover: #1d4ed8;
+  --color-primary-subtle: #eff6ff;
+  --color-text: #172033;
+  --color-text-secondary: #667085;
+  --color-surface: #ffffff;
+  --color-canvas: #f7f8fa;
+  --color-border: #e4e7ec;
+  --color-success: #039855;
+  --color-warning: #dc6803;
+  --color-danger: #d92d20;
+  --radius-control: 6px;
+  --radius-surface: 8px;
+  --control-height: 32px;
+}
+
+.ds-c {
+  --color-primary: #6d5dfb;
+  --color-primary-hover: #5848e5;
+  --color-primary-subtle: #f1f0ff;
+  --color-text: #1c1b21;
+  --color-text-secondary: #76737e;
+  --color-surface: #ffffff;
+  --color-canvas: #fafafc;
+  --color-border: #eceaf1;
+  --color-success: #16a34a;
+  --color-warning: #f59e0b;
+  --color-danger: #ef4444;
+  --radius-control: 12px;
+  --radius-surface: 16px;
+  --control-height: 48px;
+}
+
+/* 本平台只用浅色模式（2026-11-04 业务确认不需要深色），已去掉设计令牌里的深色块。 */

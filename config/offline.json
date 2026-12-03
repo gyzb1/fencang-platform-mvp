@@ -1,0 +1,62 @@
+{
+  "_说明": "离线构建配置（命令行流水线的缺省值；平台发起训练时按页面上的选择每次另生成一份）。原始数据文件名相对 FENCANG_RAW_DIR。",
+  "_用途": {
+    "sales_files": "全部销售明细，按时间旧→新。月度销量（模型主数据）与回测实际尺码销量都用它；各文件覆盖的月份不得重叠（构建时自动检查）",
+    "size_history_files": "尺码分布用的历史销售文件（配合 windows.sku_size_year / category_size_max_year 年份过滤）",
+    "current_system_inventory_files": "回测「现有系统」代理用的库存文件（配合 windows.current_system_cutoff）",
+    "snapshot_inventory_file": "当前库存快照取哪个库存文件（取文件里最后一天）",
+    "sf_fee_files": "顺丰运费明细（跨仓溢价、地区需求）"
+  },
+  "sales_files": [
+    "dw_temp.调拨_销售明细数据2.data",
+    "dw_temp.调拨_销售明细数据.data",
+    "dw_temp.调拨_销售明细数据3.data",
+    "dw_temp.调拨_销售明细数据4.data",
+    "dw_temp.调拨_销售明细数据5.data"
+  ],
+  "size_history_files": [
+    "dw_temp.调拨_销售明细数据2.data",
+    "dw_temp.调拨_销售明细数据.data"
+  ],
+  "current_system_inventory_files": [
+    "dw_temp.调拨_库存明细数据.data"
+  ],
+  "snapshot_inventory_file": "dw_temp.调拨_库存明细数据5.data",
+  "sf_fee_files": [
+    "dw_temp.h5ccarrier_sf_fee_2024.data",
+    "dw_temp.h5ccarrier_sf_fee_2025.data",
+    "dw_temp.h5ccarrier_sf_fee_2026.data"
+  ],
+  "windows": {
+    "_说明": "时间窗口，按月，口径见 offline/windows.py。当前值即 V4 的整年口径（2024 特征 → 2025 目标，2026 年回测）。",
+    "train_feature_months": "2024-01:2024-12",
+    "train_target_months": "2025-01:2025-12",
+    "validation": {
+      "mode": "random",
+      "share": 0.2
+    },
+    "backtest_months": "2026-01:2026-08",
+    "sku_size_months": "2025-01:2025-12",
+    "category_size_until": "2025-12",
+    "current_system_cutoff": "2025-12-31",
+    "actual_size_year": 2026
+  },
+  "brand_include": {
+    "_说明": "品牌过滤：null = 全品类。现有系统代理沿用 V4 口径只取 李宁/CF。",
+    "current_system": [
+      "李宁",
+      "CF"
+    ]
+  },
+  "logistics": {
+    "retail_bu": "电商事业部",
+    "premium_from_month": "2025-01",
+    "exclude_anomalies": [
+      {
+        "ym": "2026-01",
+        "prov": "吉林省",
+        "原因": "2B 大货混入（单月 601 万件，全部天津发出）"
+      }
+    ]
+  }
+}

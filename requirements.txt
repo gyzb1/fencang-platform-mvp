@@ -1,0 +1,37 @@
+# 版本与 V4 训练/冻结基线时一致。
+# ⚠️ scikit-learn 必须与训练模型时的版本相同：GB 模型是 pickle，跨版本加载可能报错或结果漂移。
+pandas==3.0.3
+numpy==2.4.6
+scikit-learn==1.9.0
+joblib==1.5.3
+openpyxl==3.1.5   # 读 .xlsx（起分量 / 上传表）
+xlrd==2.0.2       # 读老式 .xls
+
+# 线上服务（配置中心 / 计算服务）
+fastapi==0.162.0
+uvicorn==0.54.0
+SQLAlchemy==2.1.6
+pydantic==2.14.2
+python-multipart==0.0.33
+httpx==0.28.1       # 只有测试用（TestClient）
+
+# 间接依赖（锁定为训练 / 黄金基线时的版本，避免新装环境结果漂移）
+annotated-doc==0.0.5
+annotated-types==0.8.0
+anyio==4.16.0
+certifi==2026.10.23
+click==8.5.0
+et_xmlfile==2.0.0
+h11==0.16.0
+httpcore==1.0.9
+idna==3.20
+narwhals==2.22.1
+opentelemetry-api==1.45.2
+pydantic_core==2.50.2
+python-dateutil==2.9.0.post0
+scipy==1.17.1
+six==1.17.0
+starlette==1.10.0
+threadpoolctl==3.6.0
+typing-inspection==0.4.4
+typing_extensions==4.16.0

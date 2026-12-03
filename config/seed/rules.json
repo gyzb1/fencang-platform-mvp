@@ -1,0 +1,14 @@
+{
+  "_说明": "业务规则种子（来源 V4 wh_merge_rules.RULES / supplier_rules.RULES）。",
+  "merge_rules": [
+    {"key": "fx_to_jd_adult_acc", "label": "成人配件/器材 奉贤并入嘉定",
+     "from_wh": "奉贤", "to_wh": "嘉定", "dalei": ["配件", "器材"], "exclude_kids": true,
+     "依据": "奉贤后续撤仓，2026-09 起成人配件/器材不再分奉贤"}
+  ],
+  "supplier_rules": [
+    {"key": "guangxi", "label": "广西仓不分仓", "wh": "南宁",
+     "suppliers": ["广西李宁鞋厂", "广西李宁"],
+     "order_col": "电商广西仓A31232A", "sccp_name": "电商广西仓", "receive_code": 9041,
+     "note": "广西李宁鞋厂/广西李宁 的货不参与分仓，整批入电商广西仓A31232A（9041）"}
+  ]
+}
