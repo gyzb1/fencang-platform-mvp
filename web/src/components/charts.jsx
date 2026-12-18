@@ -233,7 +233,7 @@ export function LineChart({ labels, series, format = num, tipFormat = format, ti
 }
 
 // 横向分组条：每个类别一组（每个系列一条），右侧直接标数值；diverging 时以 0 为中线，正负分列两侧
-export function GroupBars({ rows, series, format = num, diverging = false, tipExtra, labelWidth = 72 }) {
+export function GroupBars({ rows, series, format = num, diverging = false, tipExtra, labelWidth = 72, divergingLabels, showLegend = true }) {
   const [hover, setHover] = useState(null);
   if (!rows.length) return <p className="hint">暂无数据</p>;
   const all = rows.flatMap((r) => series.map((s) => r.values[s.key])).filter((v) => v != null);
@@ -243,6 +243,12 @@ export function GroupBars({ rows, series, format = num, diverging = false, tipEx
   const cols = { gridTemplateColumns: `${labelWidth}px 1fr 76px` };
   return (
     <div className="groupbars" onMouseLeave={() => setHover(null)}>
+      {diverging && divergingLabels && (
+        <div className="gb-axis" style={cols} aria-hidden="true">
+          <span />
+          <span className="gb-axis-labels"><span>{divergingLabels.left}</span><span>{divergingLabels.right}</span></span>
+          <span />
+        </div>)}
       {rows.map((r, i) => (
         <div className={"gb-row" + (hover === i ? " on" : "")} style={cols} key={r.name} tabIndex={0}
           onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)}
@@ -268,7 +274,7 @@ export function GroupBars({ rows, series, format = num, diverging = false, tipEx
               {tipExtra?.(r)}
             </div>)}
         </div>))}
-      <Legend series={series.map((s) => ({ ...s, dash: undefined, marker: "square" }))} />
+      {showLegend && <Legend series={series.map((s) => ({ ...s, dash: undefined, marker: "square" }))} />}
     </div>
   );
 }
@@ -318,6 +324,75 @@ export function GroupColumns({ data, series, format = num, tipFormat = format, t
             <div className="tip-row" key={s.key}><i className="sw" style={{ background: s.color }} /><span>{s.label}</span><b>{tipFormat(data[hover].values[s.key])}</b></div>))}
           {tipExtra?.(data[hover])}
         </div>)}
+    </div>
+  );
+}
+
+// 饼图：parts = [{key, label, value, color}]，从顶部顺时针，扇区间留缝；labeled 时用引出线把「名称」+「占比」分两行标到饼图两侧、中心留空，并支持悬浮提示
+export function PieChart({ parts, size = 176, centerLabel, centerSub, labeled = false, showLegend = true }) {
+  const total = parts.reduce((a, p) => a + (p.value || 0), 0) || 1;
+  const [hover, setHover] = useState(null);
+  const [pos, setPos] = useState({ x: 0, y: 0 });
+  // labeled：宽画布，饼图居中偏大，标签只占左右两侧，减少上下留白
+  const W = labeled ? 360 : size;
+  const H = labeled ? 200 : size;
+  const cx = W / 2, cy = H / 2;
+  const r = labeled ? 76 : size / 2 - 8;
+  const pt = (deg, rad) => {
+    const a = (deg * Math.PI) / 180;
+    return [cx + rad * Math.sin(a), cy - rad * Math.cos(a)];
+  };
+  let acc = 0;
+  const slices = parts.map((p) => {
+    const start = (acc / total) * 360;
+    acc += p.value || 0;
+    return { ...p, start, end: (acc / total) * 360, share: p.value / total };
+  }).filter((p) => p.value > 0);
+  return (
+    <div className="pie" onMouseMove={(e) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      setPos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+    }} onMouseLeave={() => setHover(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} style={labeled ? { width: "100%", maxWidth: 320, height: "auto" } : { width: size, height: size }} role="img"
+        aria-label={parts.map((p) => `${p.label} ${Math.round((p.value / total) * 100)}%`).join("，")}>
+        {slices.map((s, i) => {
+          const [sx, sy] = pt(s.start, r), [ex, ey] = pt(s.end, r);
+          const large = s.end - s.start > 180 ? 1 : 0;
+          const mid = (s.start + s.end) / 2;
+          const [mx, my] = pt(mid, r);
+          const [lx, ly] = pt(mid, r + 8);
+          const right = Math.sin((mid * Math.PI) / 180) >= 0;
+          return (
+            <g key={s.key} onMouseEnter={() => setHover(i)}>
+              <path d={`M${cx},${cy} L${sx},${sy} A${r},${r} 0 ${large},1 ${ex},${ey} Z`} fill={s.color} stroke="var(--color-surface)" strokeWidth="2"
+                style={{ cursor: "pointer" }} />
+              {labeled && (
+                <g>
+                  <polyline points={`${mx},${my} ${lx},${ly} ${right ? lx + 8 : lx - 8},${ly}`} fill="none" stroke="var(--color-text-secondary)" strokeWidth="1" />
+                  <text x={right ? lx + 12 : lx - 12} y={ly - 7} textAnchor={right ? "start" : "end"} dominantBaseline="central"
+                    style={{ fontSize: 12, fill: "var(--color-text)" }}>{s.label}</text>
+                  <text x={right ? lx + 12 : lx - 12} y={ly + 8} textAnchor={right ? "start" : "end"} dominantBaseline="central"
+                    style={{ fontSize: 11, fill: "var(--color-text-secondary)" }}>{Math.round(s.share * 100)}%</text>
+                </g>
+              )}
+            </g>
+          );
+        })}
+        {!labeled && centerLabel && <text x={cx} y={centerSub ? cy - 6 : cy + 5} textAnchor="middle"
+          style={{ fontSize: 22, fontWeight: 600, fill: "var(--color-text)" }}>{centerLabel}</text>}
+        {!labeled && centerSub && <text x={cx} y={cy + 15} textAnchor="middle"
+          style={{ fontSize: 12, fill: "var(--color-text-secondary)" }}>{centerSub}</text>}
+      </svg>
+      {hover != null && (
+        <div className="chart-tip" style={{ left: pos.x, top: pos.y }}>
+          <b>{slices[hover].label}</b>
+          <div className="tip-row"><i className="sw" style={{ background: slices[hover].color }} /><span>占比</span><b>{Math.round(slices[hover].share * 100)}%</b></div>
+          <div className="tip-row"><i className="sw" style={{ background: slices[hover].color }} /><span>SKU·月</span><b>{num(slices[hover].value)}</b></div>
+        </div>
+      )}
+      {!labeled && showLegend && <div className="chart-legend">
+        {parts.map((p) => <span key={p.key}><i className="sw" style={{ background: p.color }} />{p.label}</span>)}
+      </div>}
     </div>
   );
 }

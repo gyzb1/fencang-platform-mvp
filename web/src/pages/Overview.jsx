@@ -86,7 +86,7 @@ export default function Overview() {
           <section className="card">
             <header><h2>生效中的覆盖变更</h2></header>
             {data.transfers.length === 0
-              ? <Empty title="这一天没有生效的覆盖变更" desc="在「覆盖区域」里新建，例如把某省从原仓改给新仓承接。" />
+              ? <Empty title="这一天没有生效的覆盖变更" desc="在「调整分仓」里新建，例如把某省从原仓改给新仓承接。" />
               : <div className="table-wrap"><table className="table">
                 <thead><tr><th>变更</th><th>原发货仓</th><th>承接仓</th><th className="num">转出份额（示意）</th></tr></thead>
                 <tbody>{data.transfers.map((t, i) => (

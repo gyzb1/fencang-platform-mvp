@@ -8,16 +8,14 @@ import { Icon } from "./components/icons.jsx";
 import { Button, Field, Modal, Notice, SkeletonRows, ToastHost, useToast } from "./components/ui.jsx";
 import Admin from "./pages/Admin.jsx";
 import Config from "./pages/Config.jsx";
-import Dashboard from "./pages/Dashboard.jsx";
 import History from "./pages/History.jsx";
 import Integration from "./pages/Integration.jsx";
-import { BacktestPage } from "./pages/Backtest.jsx";
 import Models, { InitialModel, ModelDetail } from "./pages/Models.jsx";
 import TaskDetail from "./pages/TaskDetail.jsx";
 import Tasks from "./pages/Tasks.jsx";
 
+// MVP：保留核心入口。大盘 / 外部接口 暂不上。
 const MENUS = [
-  { id: "dashboard", label: "大盘", icon: "dashboard" },
   { id: "tasks", label: "计算记录", icon: "tasks" },
   { id: "model", label: "模型", icon: "model" },
   { id: "config", label: "配置", icon: "config" },
@@ -132,10 +130,8 @@ function Shell({ me, setMe }) {
   if (me.must_change) content = null;   // 先改初始密码，页面数据接口在此之前都会拒绝
   else if (!page) content = <div className="page"><Notice tone="warning" title="你的账号还没有可用菜单">请联系管理员在「系统管理 → 角色权限」里为你的角色开通菜单。</Notice></div>;
   else if (route.page && route.page !== page) content = <div className="page"><Notice tone="warning" title="没有这个页面的权限">缺少「{MENUS.find((m) => m.id === route.page)?.label || route.page}」菜单权限，请联系管理员开通。</Notice></div>;
-  else if (page === "dashboard") content = <Dashboard me={me} />;
   else if (page === "tasks") content = route.sub ? <TaskDetail id={route.sub} me={me} /> : <Tasks me={me} />;
-  else if (page === "model") content = route.sub === "initial" ? <InitialModel me={me} />
-    : route.sub.startsWith("bt-") ? <BacktestPage id={route.sub.slice(3)} me={me} /> : route.sub ? <ModelDetail id={route.sub} me={me} /> : <Models me={me} />;
+  else if (page === "model") content = route.sub === "initial" ? <InitialModel me={me} /> : route.sub ? <ModelDetail id={route.sub} me={me} /> : <Models me={me} />;
   else if (page === "config") content = <Config me={me} sub={route.sub} />;
   else if (page === "history") content = <History />;
   else if (page === "integration") content = <Integration me={me} sub={route.sub} />;

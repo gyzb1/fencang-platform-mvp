@@ -1,11 +1,18 @@
-// 分仓规则：品类临时规则、起分量兜底、兜底固定比例、供应商直发、订单汇总仓列、生产周期。
+// 分仓规则：品类临时规则、起分量兜底、兜底固定比例、供应商直发、生产周期。
 import { useState } from "react";
 
 import { api } from "../api.js";
 import { useConfig } from "../context.js";
-import { Button, Empty, Field, Modal, Notice, useToast } from "../components/ui.jsx";
+import { Button, Empty, Field, Hint, Modal, Notice, Select, useToast } from "../components/ui.jsx";
 
 const BIG = ["鞋", "服装", "配件", "器材", "推广品"];
+const PARTICIPATING = ["爬坡", "正常", "迁出中"];
+// 最终状态（所有状态变更生效后）：判断仓是否已停止分货/关闭
+function finalStatus(snap, name) {
+  const rows = (snap.status_changes || []).filter((s) => s.wh === name).sort((a, b) => a.effective.localeCompare(b.effective));
+  const initial = snap.warehouses.find((w) => w.name === name)?.initial_status || "正常";
+  return rows.length ? rows[rows.length - 1].status : initial;
+}
 
 function useForm(initial) {
   const [f, setF] = useState(initial);
@@ -57,8 +64,8 @@ function MergeRuleModal({ rule, onClose }) {
         {form.errs.form && <Notice tone="danger" title="保存失败">{form.errs.form}</Notice>}
         <Field label="名称" required error={form.errs.label}><input className="input" value={f.label} onChange={form.set("label")} placeholder="例如：成人配件/器材 奉贤并入嘉定" /></Field>
         <div className="form-row">
-          <Field label="原仓" required error={form.errs.from_wh}><select className="select" value={f.from_wh} onChange={form.set("from_wh")}><option value="">请选择</option>{whs.map((n) => <option key={n}>{n}</option>)}</select></Field>
-          <Field label="承接仓" required error={form.errs.to_wh}><select className="select" value={f.to_wh} onChange={form.set("to_wh")}><option value="">请选择</option>{whs.map((n) => <option key={n}>{n}</option>)}</select></Field>
+          <Field label="原仓" required error={form.errs.from_wh}><Select value={f.from_wh} onChange={(v) => setF({ ...f, from_wh: v })} ariaLabel="原仓" options={[{ value: "", label: "请选择" }, ...whs.map((n) => ({ value: n, label: n }))]} /></Field>
+          <Field label="承接仓" required error={form.errs.to_wh}><Select value={f.to_wh} onChange={(v) => setF({ ...f, to_wh: v })} ariaLabel="承接仓" options={[{ value: "", label: "请选择" }, ...whs.map((n) => ({ value: n, label: n }))]} /></Field>
         </div>
         <Field label="大类" hint="都不选表示全部大类">
           <div className="chips">{BIG.map((d) => {
@@ -104,7 +111,7 @@ function SupplierModal({ rule, onClose }) {
         <Field label="供应商" required error={form.errs.suppliers} hint="多个用顿号分隔；包含匹配，写“广西李宁”可同时命中“广西李宁鞋厂”">
           <input className="input" value={f.suppliers} onChange={form.set("suppliers")} />
         </Field>
-        <Field label="去向仓" required error={form.errs.wh}><select className="select" value={f.wh} onChange={form.set("wh")}><option value="">请选择</option>{whs.map((n) => <option key={n}>{n}</option>)}</select></Field>
+        <Field label="去向仓" required error={form.errs.wh}><Select value={f.wh} onChange={(v) => form.setF({ ...f, wh: v })} ariaLabel="去向仓" options={[{ value: "", label: "请选择" }, ...whs.map((n) => ({ value: n, label: n }))]} /></Field>
         <div className="form-row">
           <Field label="订单汇总列（另记）" hint="不填则记到去向仓自己的列"><input className="input" value={f.order_col || ""} onChange={form.set("order_col")} /></Field>
           <Field label="SCCP 入仓地（另记）"><input className="input" value={f.sccp_name || ""} onChange={form.set("sccp_name")} /></Field>
@@ -116,10 +123,15 @@ function SupplierModal({ rule, onClose }) {
   );
 }
 
-function QflFallbackCard() {
+export function QflFallbackCard() {
   const { draft, run } = useConfig();
   const snap = draft.snapshot;
   const whs = snap.warehouses.map((w) => w.name);
+  const whOptions = whs.map((n) => {
+    const st = finalStatus(snap, n);
+    const inactive = !PARTICIPATING.includes(st);
+    return { value: n, label: n + (inactive ? `（${st}）` : ""), disabled: inactive };
+  });
   const form = useForm({ ...snap.qfl_fallback, sub_min_share: snap.qfl_fallback.sub_min_share * 100 });
   const { f } = form;
   const dirty = f.main_wh !== snap.qfl_fallback.main_wh || f.sub_wh !== snap.qfl_fallback.sub_wh || Number(f.sub_min_share) / 100 !== snap.qfl_fallback.sub_min_share;
@@ -132,24 +144,24 @@ function QflFallbackCard() {
   }, () => run(() => api.putQflFallback({ main_wh: f.main_wh, sub_wh: f.sub_wh, sub_min_share: Number(f.sub_min_share) / 100, basis: form.basis }), "已保存起分量兜底")).then((ok) => ok && form.setBasis(""));
   return (
     <section className="card">
-      <header><h2>起分量兜底</h2><span className="hint">下单量不超过起分量时，只在主仓 / 副仓之间分</span></header>
+      <header><h2>起分量兜底<Hint text="什么时候用：单量太小不起量，不套模型，只在主仓 / 副仓之间分" /></h2></header>
       <div className="card-body form">
         {form.errs.form && <Notice tone="danger" title="保存失败">{form.errs.form}</Notice>}
         <div className="form-row">
-          <Field label="主仓" hint="停止分货后自动改为其继任仓"><select className="select" value={f.main_wh} onChange={form.set("main_wh")}>{whs.map((n) => <option key={n}>{n}</option>)}</select></Field>
-          <Field label="副仓" error={form.errs.sub_wh}><select className="select" value={f.sub_wh} onChange={form.set("sub_wh")}>{whs.map((n) => <option key={n}>{n}</option>)}</select></Field>
+          <Field label="主仓"><Select value={f.main_wh} onChange={(v) => form.setF({ ...f, main_wh: v })} ariaLabel="主仓" options={whOptions} /></Field>
+          <Field label="副仓" error={form.errs.sub_wh}><Select value={f.sub_wh} onChange={(v) => form.setF({ ...f, sub_wh: v })} ariaLabel="副仓" options={whOptions} /></Field>
         </div>
         <Field label="副仓最低份额（%）" error={form.errs.sub_min_share} hint="副仓至少拿这么多（不低于模型给它的量），其余进主仓">
-          <input className="input" style={{ width: 160 }} inputMode="decimal" value={f.sub_min_share} onChange={form.set("sub_min_share")} />
+          <input className="input" style={{ width: 200 }} inputMode="decimal" value={f.sub_min_share} onChange={form.set("sub_min_share")} />
         </Field>
         {dirty && <BasisField form={form} />}
-        <div><Button kind="primary" disabled={!dirty} loading={form.busy} onClick={save}>保存更改</Button></div>
+        <div className="row" style={{ justifyContent: "flex-end" }}><Button kind="primary" disabled={!dirty} loading={form.busy} onClick={save}>保存更改</Button></div>
       </div>
     </section>
   );
 }
 
-function FallbackFixedCard() {
+export function FallbackFixedCard() {
   const { draft, run } = useConfig();
   const snap = draft.snapshot;
   const saved = (snap.ratio_fallback || {}).fixed || {};
@@ -168,56 +180,32 @@ function FallbackFixedCard() {
     "已保存兜底固定比例")).then((ok) => ok && form.setBasis(""));
   return (
     <section className="card">
-      <header><h2>兜底固定比例</h2><span className="hint">模型兜底的最后一级：SKU 和品类都没有近 12 个月销售时使用；全部留空 = 模型仓均分</span></header>
+      <header><h2>兜底固定比例<Hint text="什么时候用：新货既没模型、也没历史销售时，按这个固定比例分；全部留空 = 各仓均分" /></h2></header>
       <div className="card-body form">
         {form.errs.form && <Notice tone="danger" title="保存失败">{form.errs.form}</Notice>}
-        <div className="share-row">{snap.warehouses.map((w) => (
-          <Field key={w.name} label={`${w.name}（%）`} error={form.errs[w.name]}>
-            <input className="input" inputMode="decimal" value={f[w.name]} onChange={form.set(w.name)} />
-          </Field>))}</div>
+        <div className="share-row">{snap.warehouses.map((w) => {
+          const st = finalStatus(snap, w.name);
+          const paused = (snap.paused || []).find((p) => p.wh === w.name);
+          const inactive = !PARTICIPATING.includes(st) || !!paused;
+          const tip = paused
+            ? "应急暂停中，此份额暂不生效，恢复分货后自动恢复"
+            : `${st}不参与分仓，此份额失效${w.successor ? `，将转给继任仓 ${w.successor}` : "，按比例分给其余仓"}`;
+          const input = <input className="input" inputMode="decimal" value={f[w.name]} onChange={form.set(w.name)} disabled={inactive} />;
+          return (
+            <Field key={w.name} error={form.errs[w.name]} label={`${w.name}（%）`}>
+              {inactive ? <span className="tt" data-tip={tip}>{input}</span> : input}
+            </Field>
+          );
+        })}</div>
         <p className={form.errs.total ? "field-error" : "hint"} role={form.errs.total ? "alert" : undefined} style={{ margin: 0 }}>{form.errs.total || `合计 ${+total.toFixed(2)}%`}</p>
         {dirty && <BasisField form={form} />}
-        <div><Button kind="primary" disabled={!dirty} loading={form.busy} onClick={save}>保存更改</Button></div>
+        <div className="row" style={{ justifyContent: "flex-end" }}><Button kind="primary" disabled={!dirty} loading={form.busy} onClick={save}>保存更改</Button></div>
       </div>
     </section>
   );
 }
 
-function OrderColumnsCard() {
-  const { draft, run } = useConfig();
-  const snap = draft.snapshot;
-  const form = useForm({ cols: snap.order_wh_columns, add: "" });
-  const { f, setF } = form;
-  const dirty = JSON.stringify(f.cols) !== JSON.stringify(snap.order_wh_columns);
-  const owner = (c) => snap.warehouses.find((w) => w.order_col === c)?.name || snap.supplier_rules.find((r) => r.order_col === c)?.label;
-  const move = (i, d) => { const a = [...f.cols]; [a[i], a[i + d]] = [a[i + d], a[i]]; setF({ ...f, cols: a }); };
-  const save = () => submit(form, (x) => (x.cols.length ? {} : { cols: "至少保留一列" }),
-    () => run(() => api.putOrderColumns({ columns: f.cols, basis: form.basis }), "已保存订单汇总仓列")).then((ok) => ok && form.setBasis(""));
-  return (
-    <section className="card">
-      <header><h2>订单汇总仓列</h2><span className="hint">导出订单汇总时仓列的名称与顺序，需与海鼎模板一致</span></header>
-      <div className="card-body form">
-        {form.errs.form && <Notice tone="danger" title="保存失败">{form.errs.form}</Notice>}
-        <ul className="order-list">{f.cols.map((c, i) => (
-          <li key={c}>
-            <span className="grow">{c}</span>
-            <span className="hint">{owner(c) || "未被使用（导出时留空）"}</span>
-            <Button kind="link" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`上移 ${c}`}>上移</Button>
-            <Button kind="link" disabled={i === f.cols.length - 1} onClick={() => move(i, 1)} aria-label={`下移 ${c}`}>下移</Button>
-            <Button kind="link" className="btn link danger-text" onClick={() => setF({ ...f, cols: f.cols.filter((x) => x !== c) })}>移除</Button>
-          </li>))}</ul>
-        <div className="row" style={{ flexWrap: "nowrap" }}>
-          <input className="input" value={f.add} onChange={form.set("add")} placeholder="新列名，例如新仓的订单列" aria-label="新列名" />
-          <Button disabled={!f.add.trim() || f.cols.includes(f.add.trim())} onClick={() => setF({ cols: [...f.cols, f.add.trim()], add: "" })}>添加列</Button>
-        </div>
-        {dirty && <><Notice tone="warning">订单汇总的列是与海鼎约定的模板，改动前请确认海鼎已同步。</Notice><BasisField form={form} /></>}
-        <div><Button kind="primary" disabled={!dirty} loading={form.busy} onClick={save}>保存更改</Button></div>
-      </div>
-    </section>
-  );
-}
-
-function LeadCard() {
+export function LeadCard() {
   const { draft, run } = useConfig();
   const p = draft.snapshot.params;
   const form = useForm({ lead: { ...p.lead_months }, def: p.default_lead });
@@ -227,39 +215,35 @@ function LeadCard() {
     () => run(() => api.putLead({ lead_months: Object.fromEntries(Object.entries(f.lead).map(([k, v]) => [k, Number(v)])), default_lead: Number(f.def), basis: form.basis }), "已保存生产周期")).then((ok) => ok && form.setBasis(""));
   return (
     <section className="card">
-      <header><h2>生产周期</h2><span className="hint">决定用哪个月的历史做分仓：下单时点 = 交货月 − 生产周期 − 1</span></header>
+      <header><h2>生产周期<Hint text="什么时候用：各品类从下单到交货要几个月，决定用哪个月的历史分仓；一般不用动" /></h2></header>
       <div className="card-body form">
         {form.errs.form && <Notice tone="danger" title="保存失败">{form.errs.form}</Notice>}
         {form.errs.lead && <span className="field-error">{form.errs.lead}</span>}
-        <div className="row" style={{ gap: 16 }}>{Object.keys(f.lead).map((k) => (
-          <Field key={k} label={`${k}（月）`}><input className="input" style={{ width: 96 }} inputMode="numeric" value={f.lead[k]} onChange={(e) => setF({ ...f, lead: { ...f.lead, [k]: e.target.value } })} /></Field>))}
-          <Field label="其他大类（月）"><input className="input" style={{ width: 96 }} inputMode="numeric" value={f.def} onChange={(e) => setF({ ...f, def: e.target.value })} /></Field>
+        <div className="share-row">{Object.keys(f.lead).map((k) => (
+          <Field key={k} label={`${k}（月）`}><input className="input" inputMode="numeric" value={f.lead[k]} onChange={(e) => setF({ ...f, lead: { ...f.lead, [k]: e.target.value } })} /></Field>))}
+          <Field label="其他大类（月）"><input className="input" inputMode="numeric" value={f.def} onChange={(e) => setF({ ...f, def: e.target.value })} /></Field>
         </div>
         {dirty && <BasisField form={form} />}
-        <div><Button kind="primary" disabled={!dirty} loading={form.busy} onClick={save}>保存更改</Button></div>
+        <div className="row" style={{ justifyContent: "flex-end" }}><Button kind="primary" disabled={!dirty} loading={form.busy} onClick={save}>保存更改</Button></div>
       </div>
     </section>
   );
 }
 
-export default function Rules() {
+// 调整分仓：品类临时规则（某类货改发到指定仓）
+export function MergeRulesCard() {
   const { draft, run } = useConfig();
   const toast = useToast();
   const snap = draft.snapshot;
   const [merge, setMerge] = useState(null);
-  const [supplier, setSupplier] = useState(null);
   const del = async (label, fn) => {
     if (!window.confirm(`删除「${label}」？`)) return;
     try { await run(fn, `已删除「${label}」`); } catch (e) { toast(e.message, "error"); }
   };
   return (
-    <div className="stack-lg">
-      <div className="tab-head">
-        <div><p>规则里写到的仓停止分货后，会自动改为它的继任仓；不想跟随时直接修改规则并写明依据。</p></div>
-      </div>
-
+    <>
       <section className="card">
-        <header><h2>品类临时规则</h2><span className="hint">某些品类不再分给某仓</span>
+        <header><h2>品类临时规则<Hint text="什么时候用：某类货不想再发某仓，原仓那份改发承接仓" /></h2>
           <div className="actions"><Button kind="primary" onClick={() => setMerge({ rule: null })}>新建规则</Button></div></header>
         {snap.merge_rules.length === 0 ? <Empty title="没有品类临时规则" /> : (
           <div className="table-wrap"><table className="table">
@@ -273,32 +257,40 @@ export default function Rules() {
               </tr>))}</tbody>
           </table></div>)}
       </section>
-
-      <div className="grid2">
-        <QflFallbackCard />
-        <LeadCard />
-      </div>
-
-      <section className="card">
-        <header><h2>供应商直发</h2><span className="hint">命中的批次整批进指定仓，不分仓</span>
-          <div className="actions"><Button onClick={() => setSupplier({ rule: null })}>新建规则</Button></div></header>
-        {snap.supplier_rules.length === 0 ? <Empty title="没有供应商直发规则" /> : (
-          <div className="table-wrap"><table className="table">
-            <thead><tr><th>规则</th><th>供应商</th><th>去向仓</th><th>另记订单列 / 入仓地</th><th className="ops">操作</th></tr></thead>
-            <tbody>{snap.supplier_rules.map((r) => (
-              <tr key={r.key}>
-                <td className="cell-main">{r.label}</td><td>{r.suppliers.join("、")}</td><td>{r.wh}</td>
-                <td className="cell-sub">{[r.order_col, r.sccp_name, r.receive_code].filter(Boolean).join(" / ") || "—"}</td>
-                <td className="ops"><Button kind="link" onClick={() => setSupplier({ rule: r })}>编辑</Button>
-                  <Button kind="link" className="btn link danger-text" onClick={() => del(r.label, () => api.deleteSupplierRule(r.key))}>删除</Button></td>
-              </tr>))}</tbody>
-          </table></div>)}
-      </section>
-
-      <FallbackFixedCard />
-      <OrderColumnsCard />
       {merge && <MergeRuleModal rule={merge.rule} onClose={() => setMerge(null)} />}
-      {supplier && <SupplierModal rule={supplier.rule} onClose={() => setSupplier(null)} />}
-    </div>
+    </>
   );
 }
+
+// 基础设置：供应商直发（某供应商整批直达某仓）
+export function SupplierRulesCard() {
+  const { draft, run } = useConfig();
+  const toast = useToast();
+  const snap = draft.snapshot;
+  const [supplier, setSupplier] = useState(null);
+  const del = async (label, fn) => {
+    if (!window.confirm(`删除「${label}」？`)) return;
+    try { await run(fn, `已删除「${label}」`); } catch (e) { toast(e.message, "error"); }
+  };
+  return (
+    <>
+      <div className="row" style={{ justifyContent: "flex-end", marginBottom: 8 }}>
+        <Button onClick={() => setSupplier({ rule: null })}>新建规则</Button>
+      </div>
+      {snap.supplier_rules.length === 0 ? <Empty title="没有供应商直发规则" /> : (
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>规则</th><th>供应商</th><th>去向仓</th><th>另记订单列 / 入仓地</th><th className="ops">操作</th></tr></thead>
+          <tbody>{snap.supplier_rules.map((r) => (
+            <tr key={r.key}>
+              <td className="cell-main">{r.label}</td><td>{r.suppliers.join("、")}</td><td>{r.wh}</td>
+              <td className="cell-sub">{[r.order_col, r.sccp_name, r.receive_code].filter(Boolean).join(" / ") || "—"}</td>
+              <td className="ops"><Button kind="link" onClick={() => setSupplier({ rule: r })}>编辑</Button>
+                <Button kind="link" className="btn link danger-text" onClick={() => del(r.label, () => api.deleteSupplierRule(r.key))}>删除</Button></td>
+            </tr>))}</tbody>
+        </table></div>)}
+      {supplier && <SupplierModal rule={supplier.rule} onClose={() => setSupplier(null)} />}
+    </>
+  );
+}
+
+// 兜底规则与生产周期由 Base.jsx 直接用 QflFallbackCard / FallbackFixedCard / LeadCard 组合，不再需要 FallbackAndLeadCard。

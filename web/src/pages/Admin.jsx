@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 
 import { api, dt } from "../api.js";
-import { Button, Drawer, Empty, Field, LoadError, Modal, Notice, SkeletonRows, useToast } from "../components/ui.jsx";
+import { Button, Drawer, Empty, Field, LoadError, Modal, Notice, Select, SkeletonRows, useToast } from "../components/ui.jsx";
 
 function UserDrawer({ user, roles, onClose, onDone }) {
   const isNew = !user;
@@ -37,7 +37,7 @@ function UserDrawer({ user, roles, onClose, onDone }) {
           <Field label="姓名" required error={errs.display_name}><input className="input" value={f.display_name} onChange={set("display_name")} /></Field>
         </div>
         <Field label="角色" required hint="角色决定能看哪些菜单、能做哪些操作，在「角色权限」里配置">
-          <select className="select" value={f.role} onChange={set("role")}>{roles.map((r) => <option key={r.name}>{r.name}</option>)}</select>
+          <Select value={f.role} onChange={(v) => setF({ ...f, role: v })} ariaLabel="角色" options={roles.map((r) => ({ value: r.name, label: r.name }))} />
         </Field>
         <Field label={isNew ? "初始密码" : "重置密码"} required={isNew} error={errs.password}
           hint={isNew ? "本人首次登录后必须修改" : "留空表示不修改；重置后本人下次登录须修改"}>
@@ -51,7 +51,7 @@ function UserDrawer({ user, roles, onClose, onDone }) {
 
 function RoleModal({ role, meta, onClose, onDone }) {
   const isNew = !role;
-  const [f, setF] = useState(role ? { ...role } : { name: "", menus: ["dashboard", "tasks"], perms: [], note: "" });
+  const [f, setF] = useState(role ? { ...role } : { name: "", menus: ["tasks"], perms: [], note: "" });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const toggle = (k, v) => setF({ ...f, [k]: f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v] });
@@ -97,6 +97,10 @@ export default function Admin({ me, sub }) {
     setError("");
     try {
       const [u, r, m] = await Promise.all([api.users(), api.roles(), api.adminMeta()]);
+      // 前端已下线的菜单（如大盘）不展示；等后端清理后再移除这里的过滤
+      if (m?.menus) m.menus = Object.fromEntries(Object.entries(m.menus).filter(([k]) => k !== "dashboard"));
+      // MCP 已下线，权限文案去掉 MCP；等后端 label 改了再移除
+      if (m?.perms?.integration_manage) m.perms.integration_manage = "管理对外接口";
       setUsers(u); setRoles(r); setMeta(m);
     } catch (e) { setError(e.message); }
   };

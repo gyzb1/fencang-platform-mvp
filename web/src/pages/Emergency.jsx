@@ -33,7 +33,7 @@ function FallbackCard() {
       <div className="card-body stack">
         {on && <Notice tone="danger" title={`${fb.active.since} 起全部计算使用兜底比例`}>{fb.active.reason}（{fb.active.by}）</Notice>}
         <p>模型异常（比例明显不对、新模型效果变差且来不及回退）时使用。兜底比例依次取：该 SKU 近 12 个月各仓销售占比 →
-          品类（小类 → 中类 → 大类）近 12 个月占比 → 固定比例（在「分仓规则」里配置）。迁仓、覆盖变更、应急暂停、起分量等规则照常生效。</p>
+          品类（小类 → 中类 → 大类）近 12 个月占比 → 固定比例（在「基础设置」里配置）。迁仓、覆盖变更、应急暂停、起分量等规则照常生效。</p>
         <p className="hint">不切换时，单个批次模型出错也会自动降级为兜底比例，不影响整单；计算记录里会标明。</p>
       </div>
       {acting && <BasisModal danger={acting === "on"} title={acting === "on" ? "切换为兜底比例" : "切回模型"}
@@ -62,7 +62,8 @@ export default function Emergency() {
       {snap.paused.length > 0 && <Notice tone="danger" title={`${snap.paused.length} 个仓正在应急暂停`}
         items={snap.paused.map((p) => `${p.wh}：${p.since} 起，${p.reason}（${p.by}）`)} />}
       <section className="card">
-        <header><h2>暂停仓库分货</h2><span className="hint">仓库突然不能收货（爆仓、停电、盘点）时使用；暂停期间该仓份额转给替补仓</span></header>
+        <header><h2>暂停仓库分货</h2></header>
+        <div className="card-body"><p className="hint" style={{ margin: 0 }}>仓库突然不能收货（爆仓、停电、盘点）时使用；暂停期间该仓份额转给替补仓。</p></div>
         <div className="table-wrap"><table className="table">
           <thead><tr><th>仓库</th><th>今天状态</th><th>暂停后份额转给</th><th>暂停信息</th><th className="ops">操作</th></tr></thead>
           <tbody>{snap.warehouses.map((w) => {

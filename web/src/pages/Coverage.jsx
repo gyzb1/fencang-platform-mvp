@@ -3,13 +3,15 @@ import { useEffect, useMemo, useState } from "react";
 
 import { api, pct, today } from "../api.js";
 import { useConfig } from "../context.js";
-import { BasisModal, Button, Drawer, Empty, Field, Modal, Notice, useToast } from "../components/ui.jsx";
+import { BasisModal, Button, Drawer, Empty, Field, Modal, Notice, Select, useToast } from "../components/ui.jsx";
+import { statusOn } from "./Warehouses.jsx";
 
 const sideText = (s) => (s.type === "group" ? `${s.name}（仓组）` : s.name);
 const regionText = (rs) => rs.map((r) => r.province + (r.city || "")).join("、");
 
 function SidePicker({ label, value, onChange, snap, error }) {
   const groups = [...new Set(snap.warehouses.map((w) => w.group).filter(Boolean))];
+  const now = today();
   return (
     <Field label={label} required error={error}>
       <div className="row" style={{ flexWrap: "nowrap" }}>
@@ -17,16 +19,20 @@ function SidePicker({ label, value, onChange, snap, error }) {
           <button type="button" aria-pressed={value.type === "wh"} onClick={() => onChange({ type: "wh", name: "" })}>仓</button>
           <button type="button" aria-pressed={value.type === "group"} onClick={() => onChange({ type: "group", name: "" })}>仓组</button>
         </div>
-        <select className="select" value={value.name} onChange={(e) => onChange({ ...value, name: e.target.value })} aria-label={label}>
-          <option value="">请选择</option>
-          {(value.type === "wh" ? snap.warehouses.map((w) => w.name) : groups).map((n) => <option key={n}>{n}</option>)}
-        </select>
+        <Select value={value.name} onChange={(name) => onChange({ ...value, name })} ariaLabel={label}
+          style={{ flex: 1, minWidth: 0 }}
+          options={[{ value: "", label: "请选择" }, ...(value.type === "wh"
+            ? snap.warehouses.map((w) => {
+                const st = statusOn(snap, w.name, now);
+                return { value: w.name, label: `${w.name}（${st}${w.successor ? `·继任${w.successor}` : "·无继任"}）` };
+              })
+            : groups.map((n) => ({ value: n, label: n })))]} />
       </div>
     </Field>
   );
 }
 
-function ChangeForm({ initial, onClose }) {
+export function ChangeForm({ initial, onClose }) {
   const { draft, meta, run } = useConfig();
   const snap = draft.snapshot;
   const isNew = !initial;
@@ -111,7 +117,7 @@ function ChangeForm({ initial, onClose }) {
           <SidePicker label="原发货方" value={f.from} onChange={(v) => setF({ ...f, from: v })} snap={snap} error={errs.from} />
           <SidePicker label="承接方" value={f.to} onChange={(v) => setF({ ...f, to: v })} snap={snap} error={errs.to} />
         </div>
-        <Field label="生效日（交货日）" required error={errs.effective}>
+        <Field label="生效日（交货日）" required error={errs.effective} hint="交货日在此日期之后（含当天）的批次才按变更分仓；要影响某批数据，生效日须早于它的交货日">
           <input type="date" className="input" style={{ width: 200 }} value={f.effective} onChange={(e) => setF({ ...f, effective: e.target.value })} />
         </Field>
         <Field label="承接比例" error={errs.share}>
@@ -141,7 +147,7 @@ function ChangeForm({ initial, onClose }) {
   );
 }
 
-function CoverageRowModal({ row, onClose }) {
+export function CoverageRowModal({ row, onClose }) {
   const { draft, run } = useConfig();
   const groups = [...new Set(draft.snapshot.warehouses.map((w) => w.group).filter(Boolean))];
   const [f, setF] = useState(row || { area_code: "", name: "", province: "", city: "", group: "", note: "" });
@@ -173,7 +179,7 @@ function CoverageRowModal({ row, onClose }) {
           <Field label="市" hint="为空表示整省"><input className="input" value={f.city || ""} onChange={set("city")} /></Field>
         </div>
         <Field label="仓组" required error={errs.group}>
-          <select className="select" value={f.group || ""} onChange={set("group")}><option value="">请选择</option>{groups.map((g) => <option key={g}>{g}</option>)}</select>
+          <Select value={f.group || ""} onChange={(v) => setF({ ...f, group: v })} ariaLabel="仓组" options={[{ value: "", label: "请选择" }, ...groups.map((g) => ({ value: g, label: g }))]} />
         </Field>
         <Field label="备注"><input className="input" value={f.note || ""} onChange={set("note")} /></Field>
         <Field label="依据" required error={errs.basis}><textarea className="textarea" value={basis} onChange={(e) => setBasis(e.target.value)} /></Field>
@@ -182,76 +188,125 @@ function CoverageRowModal({ row, onClose }) {
   );
 }
 
-export default function Coverage() {
+// 调整分仓：覆盖变更（迁仓 / 新开仓 / 区域改判的核心操作）
+export function CoverageChangesCard() {
   const { draft, run } = useConfig();
   const toast = useToast();
   const snap = draft.snapshot;
-  const [tab, setTab] = useState("changes");
   const [form, setForm] = useState(null);
   const [absorbing, setAbsorbing] = useState(null);
-  const [rowEdit, setRowEdit] = useState(null);
   const now = today();
   const changes = [...snap.coverage_changes].sort((a, b) => a.effective.localeCompare(b.effective));
-  const groups = [...new Set(snap.warehouses.map((w) => w.group).filter(Boolean))];
 
   const del = async (c) => {
     if (!window.confirm(`删除覆盖变更「${c.label}」？`)) return;
     try { await run(() => api.deleteCoverage(c.id), "已删除覆盖变更"); } catch (e) { toast(e.message, "error"); }
   };
+
+  return (
+    <>
+      <section className="card">
+        <header>
+          <h2>覆盖变更<span className="hint">　区域改由新仓承接</span></h2>
+          <div className="actions"><Button kind="primary" onClick={() => setForm({ initial: null })}>新建覆盖变更</Button></div>
+        </header>
+        {changes.length === 0 ? <Empty title="还没有覆盖变更" desc="迁仓或新开仓时，在这里指定哪些区域改由新仓承接。" /> : (
+          <div className="table-wrap"><table className="table">
+            <thead><tr><th>覆盖变更</th><th>区域</th><th>原发货方 → 承接方</th><th className="num">生效日</th><th className="num">承接份额</th><th className="ops">操作</th></tr></thead>
+            <tbody>{changes.map((c) => {
+              const state = c.absorbed ? ["已并入模型", ""] : c.effective <= now ? ["生效中", "success"] : ["待生效", "primary"];
+              return (
+                <tr key={c.id}>
+                  <td><div className="row"><span className="cell-main">{c.label}</span><span className={`tag ${state[1]}`}>{state[0]}</span></div>
+                    <div className="cell-sub">{c.basis}</div></td>
+                  <td>{regionText(c.regions)}</td>
+                  <td>{sideText(c.from)} → {sideText(c.to)}</td>
+                  <td className="num">{c.effective}</td>
+                  <td className="num">{Object.entries(c.computed || {}).map(([w, v]) => <div key={w}>{w} {pct(v.share)}{v.note ? " ⚠" : ""}</div>)}</td>
+                  <td className="ops">
+                    <Button kind="link" onClick={() => setForm({ initial: c })}>编辑</Button>
+                    <Button kind="link" onClick={() => setAbsorbing(c)}>{c.absorbed ? "取消并入" : "标记已并入模型"}</Button>
+                    <Button kind="link" className="btn link danger-text" onClick={() => del(c)}>删除</Button>
+                  </td>
+                </tr>);
+            })}</tbody>
+          </table></div>)}
+        <p className="hint card-body" style={{ margin: 0 }}>
+          「已并入模型」：模型用变更后的销量重新训练后，变更已体现在模型比例里，不再重复施用。发布新模型时由管理员确认。
+        </p>
+      </section>
+      {form && <ChangeForm initial={form.initial} onClose={() => setForm(null)} />}
+      {absorbing && <BasisModal title={absorbing.absorbed ? "取消「已并入模型」" : "标记为已并入模型"}
+        confirmText={absorbing.absorbed ? "取消并入" : "标记已并入"}
+        desc={absorbing.absorbed ? `「${absorbing.label}」将重新施用到分仓比例上。` : `「${absorbing.label}」将不再施用：请确认当前模型已用变更后的销量重新训练。`}
+        onClose={() => setAbsorbing(null)}
+        onConfirm={(basis) => run(() => api.absorbCoverage(absorbing.id, { absorbed: !absorbing.absorbed, basis }), "已更新")} />}
+    </>
+  );
+}
+
+// 基础设置：现行「区域 → 仓组」覆盖表（对照用）
+export function CoverageMapCard() {
+  const { draft, run } = useConfig();
+  const toast = useToast();
+  const snap = draft.snapshot;
+  const [rowEdit, setRowEdit] = useState(null);
+  const [fGroup, setFGroup] = useState("");
+  const [fWh, setFWh] = useState("");
+  const [fProvince, setFProvince] = useState("");
+  const [fKeyword, setFKeyword] = useState("");
+  const groups = [...new Set(snap.warehouses.map((w) => w.group).filter(Boolean))];
+  const provinces = [...new Set(snap.coverage.map((c) => c.province))].sort((a, b) => a.localeCompare(b, "zh"));
+
   const delRow = async (r) => {
     if (!window.confirm(`删除覆盖区域「${r.province}${r.city || ""}」？`)) return;
     try { await run(() => api.deleteCoverageRow(r.id), "已删除覆盖区域"); } catch (e) { toast(e.message, "error"); }
   };
 
-  return (
-    <div className="stack-lg">
-      <div className="tab-head">
-        <div>
-          <p>迁仓、新开仓、区域改判都用覆盖变更：指定区域从某天起由哪个仓承接，承接份额按基期发货自动计算。</p>
-        </div>
-        <div className="actions">
-          {tab === "changes" ? <Button kind="primary" onClick={() => setForm({ initial: null })}>新建覆盖变更</Button>
-            : <Button kind="primary" onClick={() => setRowEdit({ row: null })}>新增覆盖区域</Button>}
-        </div>
-      </div>
-      <div className="seg" role="tablist" style={{ width: "fit-content" }}>
-        <button role="tab" aria-pressed={tab === "changes"} aria-selected={tab === "changes"} onClick={() => setTab("changes")}>覆盖变更（{changes.length}）</button>
-        <button role="tab" aria-pressed={tab === "map"} aria-selected={tab === "map"} onClick={() => setTab("map")}>现行覆盖表（{snap.coverage.length}）</button>
-      </div>
+  // 先选仓组时，仓库下拉只列该组的仓，避免筛出空表
+  const whOptions = fGroup ? snap.warehouses.filter((w) => w.group === fGroup) : snap.warehouses;
 
-      {tab === "changes" ? (
-        <section className="card">
-          {changes.length === 0 ? <Empty title="还没有覆盖变更" desc="迁仓或新开仓时，在这里指定哪些区域改由新仓承接。"
-            action={<Button kind="primary" onClick={() => setForm({ initial: null })}>新建覆盖变更</Button>} /> : (
-            <div className="table-wrap"><table className="table">
-              <thead><tr><th>覆盖变更</th><th>区域</th><th>原发货方 → 承接方</th><th className="num">生效日</th><th className="num">承接份额</th><th className="ops">操作</th></tr></thead>
-              <tbody>{changes.map((c) => {
-                const state = c.absorbed ? ["已并入模型", ""] : c.effective <= now ? ["生效中", "success"] : ["待生效", "primary"];
-                return (
-                  <tr key={c.id}>
-                    <td><div className="row"><span className="cell-main">{c.label}</span><span className={`tag ${state[1]}`}>{state[0]}</span></div>
-                      <div className="cell-sub">{c.basis}</div></td>
-                    <td>{regionText(c.regions)}</td>
-                    <td>{sideText(c.from)} → {sideText(c.to)}</td>
-                    <td className="num">{c.effective}</td>
-                    <td className="num">{Object.entries(c.computed || {}).map(([w, v]) => <div key={w}>{w} {pct(v.share)}{v.note ? " ⚠" : ""}</div>)}</td>
-                    <td className="ops">
-                      <Button kind="link" onClick={() => setForm({ initial: c })}>编辑</Button>
-                      <Button kind="link" onClick={() => setAbsorbing(c)}>{c.absorbed ? "取消并入" : "标记已并入模型"}</Button>
-                      <Button kind="link" className="btn link danger-text" onClick={() => del(c)}>删除</Button>
-                    </td>
-                  </tr>);
-              })}</tbody>
-            </table></div>)}
-          <p className="hint card-body" style={{ margin: 0 }}>
-            「已并入模型」：模型用变更后的销量重新训练后，变更已体现在模型比例里，不再重复施用。发布新模型时由管理员确认。
-          </p>
-        </section>
-      ) : (
-        <section className="card">
-          <div className="table-wrap"><table className="table compact">
+  const filtered = useMemo(() => {
+    const kw = fKeyword.trim().toLowerCase();
+    return [...snap.coverage].filter((r) => {
+      if (fGroup && r.group !== fGroup) return false;
+      if (fWh) {
+        const wh = snap.warehouses.find((w) => w.name === fWh);
+        if (!wh || wh.group !== r.group) return false;   // 按仓库 = 按它所在仓组
+      }
+      if (fProvince && r.province !== fProvince) return false;
+      if (kw && !`${r.province}${r.city || ""}${r.note || ""}`.toLowerCase().includes(kw)) return false;
+      return true;
+    }).sort((a, b) => (a.group + a.province).localeCompare(b.group + b.province));
+  }, [snap, fGroup, fWh, fProvince, fKeyword]);
+
+  const hasFilter = Boolean(fGroup || fWh || fProvince || fKeyword.trim());
+  const clear = () => { setFGroup(""); setFWh(""); setFProvince(""); setFKeyword(""); };
+
+  return (
+    <>
+      <div className="row" style={{ marginBottom: 8, gap: 8, flexWrap: "wrap" }}>
+        <Select value={fProvince} onChange={(v) => setFProvince(v)} ariaLabel="按省筛选" width={140}
+          options={[{ value: "", label: "全部省份" }, ...provinces.map((p) => ({ value: p, label: p }))]} />
+        <Select value={fGroup} onChange={(v) => { setFGroup(v); setFWh(""); }} ariaLabel="按仓组筛选" width={140}
+          options={[{ value: "", label: "全部仓组" }, ...groups.map((g) => ({ value: g, label: g }))]} />
+        <Select value={fWh} onChange={(v) => {
+            setFWh(v);
+            const w = snap.warehouses.find((x) => x.name === v);
+            if (w) setFGroup(w.group);   // 选仓库时联动带出它所在仓组
+          }} ariaLabel="按仓库筛选" width={140}
+          options={[{ value: "", label: "全部仓库" }, ...whOptions.map((w) => ({ value: w.name, label: w.name }))]} />
+        <input className="input" style={{ width: 180 }} value={fKeyword} placeholder="搜索省 / 市 / 备注" aria-label="关键字搜索"
+          onChange={(e) => setFKeyword(e.target.value)} />
+        {hasFilter && <Button kind="link" onClick={clear}>清空</Button>}
+        <div style={{ flex: 1 }} />
+        <Button kind="primary" onClick={() => setRowEdit({ row: null })}>新增覆盖区域</Button>
+      </div>
+      {filtered.length === 0
+        ? <Empty title="没有匹配的覆盖区域" desc="换个筛选条件，或点「清空」" />
+        : <div className="table-wrap"><table className="table compact">
             <thead><tr><th>省</th><th>市</th><th>仓组</th><th>组内仓库</th><th>备注</th><th className="ops">操作</th></tr></thead>
-            <tbody>{[...snap.coverage].sort((a, b) => (a.group + a.province).localeCompare(b.group + b.province)).map((r) => (
+            <tbody>{filtered.map((r) => (
               <tr key={r.id}>
                 <td className="cell-main">{r.province}</td><td>{r.city || "整省"}</td><td>{r.group}</td>
                 <td>{snap.warehouses.filter((w) => w.group === r.group).map((w) => w.name).join("、") || <span className="tag danger plain">无仓</span>}</td>
@@ -259,18 +314,9 @@ export default function Coverage() {
                 <td className="ops"><Button kind="link" onClick={() => setRowEdit({ row: r })}>编辑</Button>
                   <Button kind="link" className="btn link danger-text" onClick={() => delRow(r)}>删除</Button></td>
               </tr>))}</tbody>
-          </table></div>
-          <p className="hint card-body" style={{ margin: 0 }}>仓组：{groups.map((g) => `${g}（${snap.warehouses.filter((w) => w.group === g).map((w) => w.name).join("、")}）`).join("；")}</p>
-        </section>
-      )}
-
-      {form && <ChangeForm initial={form.initial} onClose={() => setForm(null)} />}
+          </table></div>}
+      <p className="hint" style={{ margin: "8px 0 0" }}>仓组：{groups.map((g) => `${g}（${snap.warehouses.filter((w) => w.group === g).map((w) => w.name).join("、")}）`).join("；")}</p>
       {rowEdit && <CoverageRowModal row={rowEdit.row} onClose={() => setRowEdit(null)} />}
-      {absorbing && <BasisModal title={absorbing.absorbed ? "取消「已并入模型」" : "标记为已并入模型"}
-        confirmText={absorbing.absorbed ? "取消并入" : "标记已并入"}
-        desc={absorbing.absorbed ? `「${absorbing.label}」将重新施用到分仓比例上。` : `「${absorbing.label}」将不再施用：请确认当前模型已用变更后的销量重新训练。`}
-        onClose={() => setAbsorbing(null)}
-        onConfirm={(basis) => run(() => api.absorbCoverage(absorbing.id, { absorbed: !absorbing.absorbed, basis }), "已更新")} />}
-    </div>
+    </>
   );
 }

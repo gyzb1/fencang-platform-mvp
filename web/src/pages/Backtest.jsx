@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { api, dt, num, pct } from "../api.js";
 import { Icon } from "../components/icons.jsx";
 import { Button, Field, LoadError, Modal, Notice, SkeletonRows, useToast } from "../components/ui.jsx";
-import { BacktestReport } from "./BacktestReport.jsx";
 
 const MONTH_RE = /^\d{4}-\d{2}$/;
 const STATUS_TONE = { 运行中: "primary", 已完成: "success", 失败: "danger", 已取消: "" };
@@ -149,7 +148,7 @@ function monthAt(from, i) {
 }
 
 // 模型页里的回测区：进行中的进度 + 回测记录；完成时通知页面刷新结果
-export function BacktestSection({ modelKey, me, reloadKey, onFinished, onRunning, openOnFinish = true }) {
+export function BacktestSection({ modelKey, me, reloadKey, onFinished, onRunning }) {
   const toast = useToast();
   const [rows, setRows] = useState(null);
   const [error, setError] = useState("");
@@ -166,7 +165,6 @@ export function BacktestSection({ modelKey, me, reloadKey, onFinished, onRunning
       const last = rows?.[0];
       if (last?.status === "已完成") {
         toast(`回测 ${last.bt_no} 已完成`);
-        if (openOnFinish) { window.location.hash = `#/model/bt-${last.id}`; return undefined; }   // 直接打开结果页
       }
       onFinished?.();
     }
@@ -194,7 +192,7 @@ export function BacktestSection({ modelKey, me, reloadKey, onFinished, onRunning
               <thead><tr><th>回测</th><th>状态</th><th>数据</th><th>月份</th><th className="num">模型满足率</th><th className="num">生效模型</th><th className="num">现有系统</th><th className="num">发起</th><th className="ops">操作</th></tr></thead>
               <tbody>{rows.map((b) => (
                 <tr key={b.id}>
-                  <td>{b.status === "已完成" ? <a className="cell-main" href={`#/model/bt-${b.id}`}>{b.bt_no}</a> : <span className="cell-main">{b.bt_no}</span>}<div className="cell-sub ellipsis" title={b.note}>{b.note || "—"}</div></td>
+                  <td><span className="cell-main">{b.bt_no}</span><div className="cell-sub ellipsis" title={b.note}>{b.note || "—"}</div></td>
                   <td><span className={`tag ${STATUS_TONE[b.status] ?? ""}`}>{b.status}</span>
                     {b.status === "失败" && <div className="cell-sub field-error ellipsis" title={b.error}>{b.error}</div>}</td>
                   <td className="cell-sub">{b.options.source_label}</td>
@@ -204,44 +202,10 @@ export function BacktestSection({ modelKey, me, reloadKey, onFinished, onRunning
                   <td className="num">{pct(b.overall?.current)}</td>
                   <td className="num">{dt(b.created_at)}<div className="cell-sub">{b.created_by}</div></td>
                   <td className="ops">
-                    {b.status === "已完成" && <a className="btn link" href={`#/model/bt-${b.id}`}>查看结果</a>}
                     {b.status !== "运行中" && canTrain && <Button kind="link" className="btn link danger-text" onClick={() => del(b)}>删除</Button>}
                   </td>
                 </tr>))}</tbody>
             </table></div>}
     </section>
   </>;
-}
-
-// 一次回测的结果页：评测指标 + 对比图
-export function BacktestPage({ id }) {
-  const [b, setB] = useState(null);
-  const [error, setError] = useState("");
-  const load = () => { setError(""); api.backtest(id).then(setB).catch((e) => setError(e.message)); };
-  useEffect(load, [id]);  // eslint-disable-line react-hooks/exhaustive-deps
-  const href = b ? (b.model.key === "initial" ? "#/model/initial" : `#/model/${b.model.key.split(":")[1]}`) : "#/model";
-  const back = <a className="back" href={href}><Icon name="back" />{b ? b.model.version : "模型"}</a>;
-  if (error) return <div className="page">{back}<section className="card"><LoadError error={error} onRetry={load} /></section></div>;
-  if (!b) return <div className="page">{back}<section className="card"><SkeletonRows rows={8} /></section></div>;
-  const rep = b.report;
-  const sec = b.finished_at ? Math.round((new Date(b.finished_at) - new Date(b.created_at)) / 1000) : null;
-  return (
-    <div className="page">
-      <div className="page-head"><div>{back}
-        <div className="row"><h1>回测结果 · {b.bt_no}</h1><span className={`tag ${STATUS_TONE[b.status] ?? ""}`}>{b.status}</span></div>
-        <p>{b.note || `${b.model.version} 在 ${b.options.from} ~ ${b.options.to} 的月度回测`}</p></div></div>
-      <section className="card"><div className="card-body">
-        <dl className="kv kv2 kv-wide">
-          <div><dt>模型</dt><dd>{b.model.version}</dd></div>
-          <div><dt>数据</dt><dd>{b.options.source_label}</dd></div>
-          <div><dt>回测月份</dt><dd className="num">{b.options.from} ~ {b.options.to}</dd></div>
-          <div><dt>对比</dt><dd>{b.options.baseline ? `当前生效模型（${b.options.baseline.version}）、现有系统` : "现有系统"}</dd></div>
-          <div><dt>回测范围</dt><dd className="num">{rep?.test ? `${num(rep.test.skus)} 个 SKU、${num(rep.test.sku_months)} 个 SKU·月，实际销量 ${num(rep.test.units)} 件；可比 ${num(rep.test.comparable_sku_months)} 个 SKU·月` : "—"}</dd></div>
-          <div><dt>发起</dt><dd>{dt(b.created_at)} · {b.created_by}{sec != null && <span className="hint">　用时 {sec >= 60 ? `${Math.floor(sec / 60)} 分 ${sec % 60} 秒` : `${sec} 秒`}</span>}</dd></div>
-        </dl>
-      </div></section>
-      {b.status !== "已完成" ? <Notice tone={b.status === "失败" ? "danger" : "info"} title={`回测${b.status}`}>{b.error || "回测完成后这里显示结果。"}</Notice>
-        : <BacktestReport bt={rep} modelLabel={b.model.version} baseLabel={b.options.baseline ? `生效模型 ${b.options.baseline.version}` : "生效模型"} />}
-    </div>
-  );
 }

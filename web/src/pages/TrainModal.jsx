@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 
 import { api, dt, num } from "../api.js";
-import { Button, Field, LoadError, Modal, Notice, SkeletonRows, StatusTag, useToast } from "../components/ui.jsx";
+import { Button, Field, LoadError, Modal, Notice, Select, SkeletonRows, StatusTag, useToast } from "../components/ui.jsx";
 
 const STEPS = [["files", "数据文件"], ["windows", "时间范围"], ["plan", "训练仓口径"], ["confirm", "确认"]];
 const GROUPS = [
@@ -257,14 +257,12 @@ function PlanStep({ prep, f, setF, issues }) {
               <td><StatusTag status={d.status} /></td>
               <td>
                 <div className="row" style={{ gap: 8, flexWrap: "nowrap" }}>
-                  <select className="select" style={{ width: 96 }} aria-label={`${d.name}训练口径`} value={r.mode}
-                    onChange={(e) => setRow(d.name, { mode: e.target.value, into: e.target.value === "并入" ? (r.into || targets[0]) : null })}>
-                    {prep.modes.map((m) => <option key={m} value={m} disabled={m === "独立" && !d.slot}>{m}{m === "独立" && !d.slot ? "（新仓暂不支持）" : ""}</option>)}
-                  </select>
-                  {r.mode === "并入" && <select className="select" style={{ width: 120 }} aria-label={`${d.name}并入哪个仓`} value={r.into || ""}
-                    onChange={(e) => setRow(d.name, { into: e.target.value })}>
-                    {targets.map((t) => <option key={t} value={t}>并入 {t}</option>)}
-                  </select>}
+                  <Select width={96} ariaLabel={`${d.name}训练口径`} value={r.mode}
+                    onChange={(v) => setRow(d.name, { mode: v, into: v === "并入" ? (r.into || targets[0]) : null })}
+                    options={prep.modes.map((m) => ({ value: m, label: m + (m === "独立" && !d.slot ? "（新仓暂不支持）" : ""), disabled: m === "独立" && !d.slot }))} />
+                  {r.mode === "并入" && <Select width={120} ariaLabel={`${d.name}并入哪个仓`} value={r.into || ""}
+                    onChange={(v) => setRow(d.name, { into: v })}
+                    options={targets.map((t) => ({ value: t, label: `并入 ${t}` }))} />}
                 </div>
               </td>
               <td className="cell-sub">{r.mode === d.mode && r.into === d.into ? d.reason : "已手动调整"}</td>

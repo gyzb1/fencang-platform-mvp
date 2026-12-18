@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { api, dt, num } from "../api.js";
 import { Icon } from "../components/icons.jsx";
-import { Button, Empty, Field, LoadError, Modal, Notice, SkeletonRows, useToast } from "../components/ui.jsx";
+import { Button, Empty, Field, LoadError, Modal, Notice, Select, SkeletonRows, useToast } from "../components/ui.jsx";
 
 export function TaskStatus({ status }) {
   const tone = { 已完成: "success", 计算中: "primary", 失败: "danger" }[status] || "";
@@ -21,7 +21,7 @@ function UploadModal({ onClose, onDone }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    api.taskOptions().then((o) => { setOpts(o); setForce(o.supplier_rules.map((r) => r.key)); }).catch((e) => setErr(e.message));
+    api.taskOptions().then((o) => { setOpts(o); setForce([]); }).catch((e) => setErr(e.message));
   }, []);
   const pick = (f) => {
     if (!f) return;
@@ -116,14 +116,10 @@ export default function Tasks({ me }) {
               onChange={(e) => setF({ ...f, q: e.target.value })} onKeyDown={(e) => e.key === "Enter" && (setPage(1), load())} />
           </Field>
           <Field label="来源">
-            <select className="select" style={{ width: 120 }} value={f.source} onChange={set("source")}>
-              <option value="">全部</option><option>上传</option><option>接口</option><option>历史导入</option>
-            </select>
+            <Select width={120} value={f.source} onChange={(v) => { setPage(1); setF({ ...f, source: v }); }} ariaLabel="来源" options={[{ value: "", label: "全部" }, { value: "上传", label: "上传" }, { value: "接口", label: "接口" }, { value: "历史导入", label: "历史导入" }]} />
           </Field>
           <Field label="状态">
-            <select className="select" style={{ width: 120 }} value={f.status} onChange={set("status")}>
-              <option value="">全部</option><option>已完成</option><option>计算中</option><option>失败</option>
-            </select>
+            <Select width={120} value={f.status} onChange={(v) => { setPage(1); setF({ ...f, status: v }); }} ariaLabel="状态" options={[{ value: "", label: "全部" }, { value: "已完成", label: "已完成" }, { value: "计算中", label: "计算中" }, { value: "失败", label: "失败" }]} />
           </Field>
           <Field label="计算日期从"><input type="date" className="input" value={f.date_from} onChange={set("date_from")} /></Field>
           <Field label="到"><input type="date" className="input" value={f.date_to} onChange={set("date_to")} /></Field>

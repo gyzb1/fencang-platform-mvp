@@ -138,6 +138,49 @@ export function StatusTag({ status, paused }) {
   return <span className={`tag ${STATUS_TONE[status] ?? ""}`}>{status}</span>;
 }
 
+// 问号提示：hover 显示解释（用于指标名、冷门字段）
+export function Hint({ text }) {
+  return (
+    <span className="qhint" tabIndex={0} aria-label={text}>
+      <span className="qhint-mark" aria-hidden="true">?</span>
+      <span className="qhint-pop" role="tooltip">{text}</span>
+    </span>
+  );
+}
+
+// 自定义下拉：替代原生 select，始终向下弹、列表限高，避免 Chrome 原生下拉在底部向上弹且占满屏幕
+export function Select({ value, onChange, options, ariaLabel, width = 140, style }) {
+  const ref = useRef(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const h = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, [open]);
+  const label = options.find((o) => o.value === value)?.label ?? options[0]?.label ?? "";
+  return (
+    <div className="sel" ref={ref} style={{ width, ...style }}>
+      <button type="button" className="sel-trigger" aria-haspopup="listbox" aria-expanded={open} aria-label={ariaLabel}
+        onClick={() => setOpen((v) => !v)}>
+        <span className="sel-label">{label}</span>
+      </button>
+      {open && (
+        <div className="sel-menu" role="listbox" aria-label={ariaLabel}>
+          {options.map((o) => (
+            <button key={o.value} type="button" role="option" aria-selected={o.value === value}
+              className={"sel-opt" + (o.value === value ? " on" : "")}
+              disabled={o.disabled}
+              onClick={() => { onChange(o.value); setOpen(false); }}>
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ---------- Toast ----------
 const ToastCtx = createContext(() => {});
 export function ToastHost({ children }) {

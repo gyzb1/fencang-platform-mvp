@@ -86,9 +86,9 @@ function CompareTab({ id }) {
         <div className="stat"><span className="label">供应商直发（不比较）</span><span className="value num">{num(c.skipped_forced_units)}</span></div>
       </div>
       <section className="card">
-        <header><h2>各仓件数：模型 vs 现有系统</h2><span className="hint">只含可比较的批次</span></header>
+        <header><h2>各仓件数：模型 vs 原分法</h2><span className="hint">只含可比较的批次</span></header>
         <div className="card-body">
-          <PairBars rows={whs.map((w) => ({ name: w, a: c.model[w], b: c.current[w] }))} labels={["模型", "现有系统（近似）"]} />
+          <PairBars rows={whs.map((w) => ({ name: w, a: c.model[w], b: c.current[w] }))} labels={["模型", "原分法（按库存占比）"]} />
         </div>
       </section>
       <section className="card">
@@ -98,7 +98,7 @@ function CompareTab({ id }) {
         {batches.length === 0 ? <Empty title="没有差异" /> : (
           <div className="table-wrap" style={{ maxHeight: 560 }}><table className="table compact">
             <thead><tr><th>SKU</th><th className="num">交期</th><th>大类</th><th className="num">件数</th><th className="num">差异件数</th>
-              {whs.map((w) => <th key={w} className="wh-col" title="模型 / 现有系统">{w}<div className="cell-sub">模型 / 现有</div></th>)}</tr></thead>
+              {whs.map((w) => <th key={w} className="wh-col" title="模型 / 原分法">{w}<div className="cell-sub">模型 / 原分法</div></th>)}</tr></thead>
             <tbody>{batches.map((b, i) => (
               <tr key={i}>
                 <td className="cell-main nowrap">{b.SKU}</td><td className="num">{b["确认交期"]}</td><td>{b["大类"]}</td>
@@ -147,7 +147,7 @@ export default function TaskDetail({ id, me }) {
     const x = setTimeout(load, 2000);
     return () => clearTimeout(x);
   }, [t]);  // eslint-disable-line react-hooks/exhaustive-deps
-  const tabs = useMemo(() => [["result", "分仓结果"], ...(me.perms.includes("task_compare") ? [["compare", "与现有系统对比"]] : []), ["checks", "提示与自检"]], [me]);
+  const tabs = useMemo(() => [["result", "分仓结果"], ...(me.perms.includes("task_compare") ? [["compare", "模型 vs 原分法"]] : []), ["checks", "提示与自检"]], [me]);
 
   const back = <a className="back" href="#/tasks"><Icon name="back" />计算记录</a>;
   if (error) return <div className="page">{back}<section className="card"><LoadError error={error} onRetry={load} /></section></div>;

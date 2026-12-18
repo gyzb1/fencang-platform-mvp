@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { api, dt, num, pct } from "../api.js";
 import { Icon } from "../components/icons.jsx";
-import { BasisModal, Button, Empty, LoadError, Modal, Notice, SkeletonRows, StatusTag, useToast } from "../components/ui.jsx";
+import { BasisModal, Button, Empty, Hint, LoadError, Modal, Notice, SkeletonRows, StatusTag, useToast } from "../components/ui.jsx";
 import { BacktestModal, BacktestSection } from "./Backtest.jsx";
 import { BacktestReport } from "./BacktestReport.jsx";
 import TrainModal from "./TrainModal.jsx";
@@ -32,9 +32,9 @@ function ActiveCard({ a, me, onRestore }) {
         <dl className="kv kv2">
           <div><dt>模型</dt><dd>{a.version}{!a.loaded && <span className="hint">（加载中）</span>}</dd></div>
           <div><dt>发布</dt><dd>{a.since ? `${dt(a.since)} · ${a.by}` : "上线时的初始模型（V4 训练）"}</dd></div>
-          <div><dt>口径仓</dt><dd>{(a.slots || []).join("、")}</dd></div>
+          <div><dt>口径仓<Hint text="模型训练、回测、分货时按哪几个仓来算。" /></dt><dd>{(a.slots || []).join("、")}</dd></div>
           {a.report && <div><dt>训练数据</dt><dd className="num">{a.report.data_from} ~ {a.report.data_to}</dd></div>}
-          {o && <div><dt>回测满足率</dt><dd><b className="num">{pct(o.model)}</b><span className="hint">　现有系统 {pct(o.current)}</span></dd></div>}
+          {o && <div><dt>回测满足率<Hint text="货分得准不准的打分，满分 100%。越高越准：90% 以上算好，80% 以下要查。" /></dt><dd><b className="num">{pct(o.model)}</b><span className="hint">　现有系统 {pct(o.current)}</span></dd></div>}
         </dl>
       </div>
     </section>
@@ -73,11 +73,11 @@ export default function Models({ me }) {
       {error ? <section className="card"><LoadError error={error} onRetry={load} /></section> : !d ? <section className="card"><SkeletonRows rows={6} /></section> : <>
         <ActiveCard a={d.active} me={me} onRestore={() => setRestoring(true)} />
         <section className="card">
-          <header><h2>训练记录</h2><span className="hint">满足率 = 1 − Σ|分配 − 实际| ÷ 实际 ÷ 2，在回测月份上计算</span></header>
+          <header><h2>训练记录</h2><span className="hint">满足率<Hint text="货分得准不准的打分，满分 100%。越高越准：90% 以上算好，80% 以下要查。公式：1 − Σ|分配−实际| ÷ 实际 ÷ 2。" /></span></header>
           {d.runs.length === 0 ? <Empty title="还没有训练记录" desc={canTrain ? "点「训练新模型」发起第一次训练。复用现有数据缓存约 10 分钟。" : "有训练权限的同事发起训练后会显示在这里。"} /> : (
             <div className="table-wrap"><table className="table">
-              <thead><tr><th>训练</th><th>状态</th><th>口径仓</th><th>时间范围（特征 → 目标，测试）</th>
-                <th className="num">训练样本</th><th className="num">新模型</th><th className="num">对照模型</th><th className="num">现有系统</th><th className="num">发起</th><th className="ops">操作</th></tr></thead>
+              <thead><tr><th>训练</th><th>状态</th><th>口径仓<Hint text="模型训练、回测、分货时按哪几个仓来算。" /></th><th>时间范围（特征 → 目标，测试）</th>
+                <th className="num">训练样本</th><th className="num">新模型</th><th className="num">对照模型<Hint text="用来对比的另一个模型，一般是当时的生效模型。" /></th><th className="num">现有系统<Hint text="老办法：按库存占比分货，不是模型。" /></th><th className="num">发起</th><th className="ops">操作</th></tr></thead>
               <tbody>{d.runs.map((r) => {
                 const s = r.summary;
                 const cur = r.progress.steps.find((x) => x.status === "进行中");
@@ -108,85 +108,119 @@ export default function Models({ me }) {
 }
 
 // ---------------------------------------------------------------- 详情
-const fx = (v, d = 3) => (v == null ? "—" : v.toFixed(d));
-
-// 模型当时的信息：数据范围与时间窗口、训练 / 验证 / 测试数据量、误差、特征与重要性、训练参数
+// 模型当时的信息：数据范围与时间窗口、数据量、特征与重要性
 function rebuildText(o) {
   if (o.rebuild_steps) return o.rebuild_steps.length ? `重建 ${o.rebuild_steps.map((s) => STEP_NAME[s] || s).join("、")}` : "复用数据缓存";
   return o.need_rebuild ? "从原始数据重建" : "复用数据缓存";        // 旧记录
 }
 const STEP_NAME = { sales: "月度销量", size: "尺码分布", inventory: "库存", logistics: "物流与地区需求" };
 
-export function ModelInfo({ train, features, dataFrom, dataTo, test, backtestMonths, dataFiles, derived }) {
-  const v = train.validation;
+// "YYYY-MM" / "YYYY-MM-DD" → 月份序号，供时间轴定位用
+function ymToMonths(s) {
+  if (!s) return null;
+  const m = String(s).match(/(\d{4})-(\d{2})/);
+  return m ? Number(m[1]) * 12 + Number(m[2]) : null;
+}
+// 计算特征期 → 目标期在一条时间轴上的相对位置（时间轴 = 特征期起点 ~ 目标期终点）
+function windowAxis(fw, tw) {
+  const s0 = ymToMonths((fw || "").split("~")[0]);
+  const s1 = ymToMonths((fw || "").split("~")[1] || (fw || "").split("~")[0]);
+  const t0 = ymToMonths((tw || "").split("~")[0]);
+  const t1 = ymToMonths((tw || "").split("~")[1] || (tw || "").split("~")[0]);
+  if (s0 == null || s1 == null || t0 == null || t1 == null || t1 <= s0) return null;
+  const span = t1 - s0;
+  return {
+    fwWidth: Math.max(2, ((s1 - s0) / span) * 100),
+    twLeft: ((t0 - s0) / span) * 100,
+    twWidth: Math.max(2, ((t1 - t0) / span) * 100),
+    axisFrom: (fw || "").split("~")[0].trim(),
+    axisTo: ((tw || "").split("~")[1] || (tw || "").split("~")[0]).trim(),
+  };
+}
+// 把样本规则长句拆成标签：去 SKU 后缀、按顿号/逗号切、去「且」前缀和括号注释
+function splitSampleRule(rule) {
+  if (!rule) return [];
+  const s = String(rule).replace(/\s*(?:的)?\s*SKU\s*$/i, "").trim();
+  return s.split(/[、，]/)
+    .map((p) => p.replace(/^且/, "").replace(/[（(][^）)]*[）)]/g, "").trim())
+    .filter(Boolean);
+}
+
+export function ModelInfo({ train, features, dataFrom, dataTo, test, dataFiles, derived }) {
   const fw = train.feature_window || (train.feature_year && `${train.feature_year}-01 ~ ${train.feature_year}-12`);
   const tw = train.target_window || (train.target_year && `${train.target_year}-01 ~ ${train.target_year}-12`);
   const maxImp = Math.max(...features.map((f) => f.importance || 0), 1e-9);
   const sorted = [...features].sort((a, b) => (b.importance || 0) - (a.importance || 0));
+  const axis = windowAxis(fw, tw);
+  const sampleTags = splitSampleRule(train.sample_rule);
+  const hasAxis = !!axis;
   return (
     <section className="card">
-      <header><h2>模型信息</h2><span className="hint">这个模型训练时用的数据、样本量、误差和特征</span></header>
+      <header><h2>模型信息</h2></header>
       <div className="card-body stack-lg">
-        <dl className="kv kv2 kv-wide">
-          <div><dt>销量数据</dt><dd className="num">{dataFrom} ~ {dataTo}</dd></div>
-          <div><dt>特征期</dt><dd className="num">{fw || "—"}</dd></div>
-          <div><dt>目标期</dt><dd className="num">{tw || "—"}<span className="hint">　学习这段时间的各仓占比</span></dd></div>
-          <div><dt>回测月份</dt><dd className="num">{backtestMonths ? backtestMonths.replace(":", " ~ ") : "—"}</dd></div>
-          {train.trained_at && <div><dt>训练时间</dt><dd className="num">{train.trained_at}</dd></div>}
-          {derived && <div><dt>尺码分布</dt><dd className="num">SKU 级 {derived.size_sku}，品类级截至 {derived.size_until}</dd></div>}
-          {derived && <div><dt>现有系统对照</dt><dd className="num">库存截至 {derived.current_system_cutoff}</dd></div>}
-          <div style={{ gridColumn: "1 / -1" }}><dt>样本规则</dt><dd>{train.sample_rule || "—"}</dd></div>
-          {dataFiles && <div style={{ gridColumn: "1 / -1" }}><dt>数据文件</dt><dd className="cell-sub">
-            销售明细 {dataFiles.sales.join("、")}；库存明细 {dataFiles.inventory.join("、") || "—"}（快照 {dataFiles.snapshot}）；顺丰运费 {dataFiles.freight.join("、")}</dd></div>}
-        </dl>
-        <div className="stats in-card cols-4">
-          <div className="stat"><span className="label">训练数据量</span><span className="value num">{num(train.samples)}<small>个 SKU</small></span>
-            <span className="sub">特征期 → 目标期的全部样本，正式模型用它训练</span></div>
-          <div className="stat"><span className="label">验证数据量</span>
-            {v ? <><span className="value num">{num(v.samples)}<small>个 SKU</small></span>
-              <span className="sub">{v.mode === "time" ? `时间外验证：用 ${v.feature_window} 预测 ${v.window}，验证的是正式模型`
-                : `随机留出 ${Math.round(v.share * 100)}%；验证用模型只在其余 ${num(v.train_samples)} 个上训练`}</span></>
-              : <><span className="value muted">—</span><span className="sub">这个模型训练时没有做留出验证</span></>}</div>
-          <div className="stat"><span className="label">测试数据量（回测）</span>
-            {test ? <><span className="value num">{num(test.sku_months)}<small>个 SKU·月</small></span>
-              <span className="sub">{num(test.skus)} 个 SKU，实际销量 {num(test.units)} 件；可比 {num(test.comparable_sku_months)} 个 SKU·月</span></>
-              : <><span className="value muted">—</span><span className="sub">还没有回测记录</span></>}</div>
-          <div className="stat"><span className="label">特征数</span><span className="value num">{num(features.length)}<small>个</small></span>
-            <span className="sub">品类、上市天数、销量，及各仓 12 个月 / 前后 6 个月占比</span></div>
+        <div>
+          <h3 className="sub-title" style={{ marginTop: 0 }}>训练信息</h3>
+          {hasAxis ? (
+            <div className="train-tl">
+              <div className="tl-axis" />
+              <div className="tl-node" style={{ left: "0%", width: `${axis.fwWidth}%` }}>
+                <span className="tl-name">特征期</span>
+                <span className="tl-date">{fw}</span>
+              </div>
+              <svg className="tl-arrow" style={{ left: `${(axis.fwWidth + axis.twLeft) / 2}%` }} width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M3 10 H14 M10 6 L14 10 L10 14" stroke="currentColor" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <div className="tl-node" style={{ left: `${axis.twLeft}%`, width: `${axis.twWidth}%` }}>
+                <span className="tl-name">目标期</span>
+                <span className="tl-date">{tw}</span>
+              </div>
+              <div className="tl-base">销量数据（底料）{dataFrom} ~ {dataTo}</div>
+              <div className="tl-ticks"><span>{axis.axisFrom}</span><span>{axis.axisTo}</span></div>
+            </div>
+          ) : (
+            <dl className="kv kv2 kv-wide">
+              <div><dt>特征期</dt><dd className="num">{fw || "—"}</dd></div>
+              <div><dt>目标期</dt><dd className="num">{tw || "—"}</dd></div>
+              <div><dt>销量数据</dt><dd className="num">{dataFrom} ~ {dataTo}</dd></div>
+            </dl>
+          )}
+          <div className="train-samples">
+            <span className="tl-label">样本规则</span>
+            {sampleTags.length ? sampleTags.map((t) => <span key={t} className="tl-chip">{t}</span>) : <span className="hint">{train.sample_rule || "—"}</span>}
+          </div>
+          {(derived || dataFiles) && (
+            <dl className="kv kv2" style={{ marginTop: "var(--space-3)" }}>
+              {derived && <div><dt>尺码分布</dt><dd className="num">SKU 级 {derived.size_sku}，品类级截至 {derived.size_until}</dd></div>}
+              {derived && <div><dt>现有系统对照</dt><dd className="num">库存截至 {derived.current_system_cutoff}</dd></div>}
+              {dataFiles && <div style={{ gridColumn: "1 / -1" }}><dt>数据文件</dt><dd className="cell-sub">
+                销售明细 {dataFiles.sales.join("、")}；库存明细 {dataFiles.inventory.join("、") || "—"}（快照 {dataFiles.snapshot}）；顺丰运费 {dataFiles.freight.join("、")}</dd></div>}
+            </dl>
+          )}
         </div>
-        <div className="grid-2-1">
-          <div>
-            <h3 className="sub-title" style={{ marginTop: 0 }}>特征与重要性</h3>
-            <p className="hint" style={{ margin: "0 0 8px" }}>重要性来源：{train.importance_source || "—"}；按重要性从高到低</p>
-            <div className="table-wrap" style={{ maxHeight: 420 }}><table className="table compact">
-              <thead><tr><th>特征</th><th>说明</th><th>字段</th><th style={{ width: 200 }}>重要性</th></tr></thead>
-              <tbody>{sorted.map((f) => (
-                <tr key={f.code}>
-                  <td className="cell-main nowrap">{f.name}</td><td className="cell-sub">{f.desc}</td><td className="cell-sub num">{f.code}</td>
-                  <td>{f.importance == null ? "—" : <div className="bar-cell">
-                    <div className="barlist-track"><span className="barlist-fill" style={{ width: `${(f.importance / maxImp) * 100}%` }} /></div>
-                    <span className="num" style={{ textAlign: "right" }}>{(f.importance * 100).toFixed(1)}%</span></div>}</td>
-                </tr>))}</tbody>
-            </table></div>
+        <div>
+          <h3 className="sub-title" style={{ marginTop: 0 }}>规模</h3>
+          <div className="stats in-card">
+            <div className="stat"><span className="label">训练数据量</span><span className="value num">{num(train.samples)}<small>个 SKU</small></span>
+              <span className="sub">特征期 → 目标期的全部样本</span></div>
+            <div className="stat"><span className="label">测试数据量（回测）</span>
+              {test ? <><span className="value num">{num(test.sku_months)}<small>个 SKU·月</small></span>
+                <span className="sub">{num(test.skus)} 个 SKU，实际销量 {num(test.units)} 件；可比 {num(test.comparable_sku_months)} 个 SKU·月</span></>
+                : <><span className="value muted">—</span><span className="sub">还没有回测记录</span></>}</div>
           </div>
-          <div>
-            <h3 className="sub-title" style={{ marginTop: 0 }}>占比误差（越小越好）</h3>
-            <p className="hint" style={{ margin: "0 0 8px" }}>预测的各仓占比与实际占比的平均绝对差</p>
-            <div className="table-wrap"><table className="table compact">
-              <thead><tr><th>方法</th><th className="num">训练集</th><th className="num">验证集</th></tr></thead>
-              <tbody>{["等量平摊", "统计方法", "GB"].filter((k) => train.mae?.[k] != null || v?.mae?.[k] != null).map((k) => (
-                <tr key={k}><td className={k === "GB" ? "cell-main" : ""}>{k === "GB" ? "GB 模型" : k}</td>
-                  <td className="num">{fx(train.mae?.[k])}</td><td className="num">{fx(v?.mae?.[k])}</td></tr>))}</tbody>
-            </table></div>
-            {v?.mae_by_wh && <>
-              <h3 className="sub-title">验证集误差（按口径仓）</h3>
-              <div className="table-wrap"><table className="table compact">
-                <thead><tr><th>口径仓</th><th className="num">GB 验证误差</th></tr></thead>
-                <tbody>{Object.entries(v.mae_by_wh).map(([k, x]) => <tr key={k}><td>{k}</td><td className="num">{fx(x)}</td></tr>)}</tbody>
-              </table></div></>}
-            {train.gb_params && <p className="hint" style={{ margin: "12px 0 0" }}>
-              训练参数：{Object.entries(train.gb_params).map(([k, x]) => `${k}=${x}`).join("，")}</p>}
-          </div>
+        </div>
+        <div>
+          <h3 className="sub-title" style={{ marginTop: 0 }}>特征与重要性</h3>
+          <p className="hint" style={{ margin: "0 0 8px" }}>重要性来源：{train.importance_source || "—"}；按重要性从高到低</p>
+          <div className="table-wrap"><table className="table compact">
+            <thead><tr><th>特征</th><th>说明</th><th style={{ width: 200 }}>重要性</th></tr></thead>
+            <tbody>{sorted.map((f) => (
+              <tr key={f.code}>
+                <td className="cell-main nowrap">{f.name}</td><td className="cell-sub">{f.desc}</td>
+                <td>{f.importance == null ? "—" : <div className="bar-cell">
+                  <div className="barlist-track"><span className="barlist-fill" style={{ width: `${(f.importance / maxImp) * 100}%` }} /></div>
+                  <span className="num" style={{ textAlign: "right" }}>{(f.importance * 100).toFixed(1)}%</span></div>}</td>
+              </tr>))}</tbody>
+          </table></div>
         </div>
       </div>
     </section>
@@ -200,6 +234,7 @@ export function InitialModel({ me }) {
   const [running, setRunning] = useState(false);
   const [started, setStarted] = useState(0);
   const [btRunning, setBtRunning] = useState(false);
+  const [tab, setTab] = useState("report");   // report | info | records
   const load = () => { setError(""); api.modelInitial().then(setD).catch((e) => setError(e.message)); };
   useEffect(load, []);
   const back = <a className="back" href="#/model"><Icon name="back" />模型</a>;
@@ -210,19 +245,26 @@ export function InitialModel({ me }) {
   return (
     <div className="page">
       <div className="page-head"><div>{back}
-        <div className="row"><h1>{d.version}</h1>{d.active && <span className="tag primary plain">生效中</span>}</div>
+        <div className="row"><h1>{d.version}</h1>{d.active && <span className="tag primary plain">生效中</span>}{d.train?.trained_at && <span className="hint">训练于 {d.train.trained_at}</span>}</div>
         <p>上线时的初始模型，由 V4 离线训练；口径仓 {d.slots.join("、")}</p></div>
         {canTrain && <div className="actions"><Button kind="primary" onClick={() => setRunning(true)}>执行回测</Button></div>}
       </div>
-      {bt ? <>
+      <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === "report"} onClick={() => setTab("report")}>回测效果</button>
+        <button role="tab" aria-selected={tab === "info"} onClick={() => setTab("info")}>模型信息</button>
+        <button role="tab" aria-selected={tab === "records"} onClick={() => setTab("records")}>回测记录</button>
+      </div>
+      {tab === "report" && (bt ? <>
         <p className="hint" style={{ margin: 0 }}>最近一次回测：{bt.from_backtest
-          ? <><a href={`#/model/bt-${bt.from_backtest_id}`}>{bt.from_backtest}</a> · {bt.source_label}</>
+          ? <>{bt.from_backtest} · {bt.source_label}</>
           : <>训练 <a href={`#/model/${bt.from_run_id}`}>{bt.from_run}</a> 用同一份数据回测了初始模型</>} · {bt.months?.replace(":", " ~ ")}</p>
         <BacktestReport bt={bt} modelLabel="初始模型" />
-      </> : !btRunning && <Notice tone="info" title="还没有回测记录">{canTrain ? "点右上角「执行回测」，选数据和月份后开始，约 1~3 分钟。" : "有训练权限的同事执行回测后，结果显示在这里。"}</Notice>}
-      <BacktestSection modelKey="initial" me={me} reloadKey={started} onFinished={load} onRunning={setBtRunning} openOnFinish={false} />
-      <ModelInfo train={d.train} features={d.features} dataFrom={d.data_from} dataTo={d.data_to} test={bt?.test} backtestMonths={bt?.months} />
-      {running && <BacktestModal modelKey="initial" onClose={() => setRunning(false)} onStarted={() => setStarted((x) => x + 1)} />}
+      </> : !btRunning && <Notice tone="info" title="还没有回测记录">{canTrain ? "点右上角「执行回测」，选数据和月份后开始，约 1~3 分钟。" : "有训练权限的同事执行回测后，结果显示在这里。"}</Notice>)}
+      {tab === "info" && <ModelInfo train={d.train} features={d.features} dataFrom={d.data_from} dataTo={d.data_to} test={bt?.test} />}
+      {tab === "records" && (bt || btRunning
+        ? <BacktestSection modelKey="initial" me={me} reloadKey={started} onFinished={load} onRunning={setBtRunning} />
+        : <Notice tone="info" title="还没有回测记录">{canTrain ? "点右上角「执行回测」，选数据和月份后开始，约 1~3 分钟。" : "有训练权限的同事执行回测后，结果显示在这里。"}</Notice>)}
+      {running && <BacktestModal modelKey="initial" onClose={() => setRunning(false)} onStarted={() => { setStarted((x) => x + 1); setTab("records"); }} />}
     </div>
   );
 }
@@ -251,6 +293,7 @@ export function ModelDetail({ id, me }) {
   const [confirm, setConfirm] = useState(null);
   const [btOpen, setBtOpen] = useState(false);
   const [btStarted, setBtStarted] = useState(0);
+  const [tab, setTab] = useState("report");   // report | info | records
   const load = async () => {
     setError("");
     try { setR(await api.modelRun(id)); } catch (e) { setError(e.message); }
@@ -275,7 +318,7 @@ export function ModelDetail({ id, me }) {
       <div className="page-head">
         <div>
           {back}
-          <div className="row"><h1>{r.run_no}</h1><RunStatus r={r} /></div>
+          <div className="row"><h1>{r.run_no}</h1><RunStatus r={r} />{rep?.train?.trained_at && <span className="hint">训练于 {rep.train.trained_at}</span>}</div>
           <p>{r.note || r.window_text}</p>
         </div>
         <div className="actions">
@@ -326,16 +369,23 @@ export function ModelDetail({ id, me }) {
         </section>
       </div>
 
-      {rep && <>
+      <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === "report"} onClick={() => setTab("report")}>回测效果</button>
+        <button role="tab" aria-selected={tab === "info"} onClick={() => setTab("info")}>模型信息</button>
+        <button role="tab" aria-selected={tab === "records"} onClick={() => setTab("records")}>回测记录</button>
+      </div>
+      {tab === "report" && (rep ? <>
         <h2 className="section-title">训练时的回测<span className="hint">　{rep.backtest_months?.replace(":", " ~ ")}，与{hasBase ? `当时的生效模型（${r.baseline}）、` : ""}现有系统对比</span></h2>
         <BacktestReport bt={rep.backtest} modelLabel="新模型" baseLabel={`生效模型 ${r.baseline || ""}`.trim()} slots={rep.slots} />
-        {r.status === "已完成" && <BacktestSection modelKey={`run:${r.id}`} me={me} reloadKey={btStarted} />}
-        {rep.features && <ModelInfo train={rep.train} features={rep.features} dataFrom={rep.data_from} dataTo={rep.data_to}
-          test={rep.test} backtestMonths={rep.backtest_months} dataFiles={rep.data_files} derived={rep.derived} />}
-      </>}
+      </> : <Notice tone="info" title="训练完成后才有回测结果">{r.status === "运行中" ? "训练完成后会自动回测，结果显示在这里。" : "这次训练没有回测结果。"}</Notice>)}
+      {tab === "info" && (rep?.features ? <ModelInfo train={rep.train} features={rep.features} dataFrom={rep.data_from} dataTo={rep.data_to}
+        test={rep.test} dataFiles={rep.data_files} derived={rep.derived} /> : <Notice tone="info" title="训练完成后才有模型信息" />)}
+      {tab === "records" && (r.status === "已完成"
+        ? <BacktestSection modelKey={`run:${r.id}`} me={me} reloadKey={btStarted} />
+        : <Notice tone="info" title="训练完成后才能执行回测" />)}
 
       {log !== undefined && <LogModal run={r} step={log} onClose={() => setLog(undefined)} />}
-      {btOpen && <BacktestModal modelKey={`run:${r.id}`} onClose={() => setBtOpen(false)} onStarted={() => setBtStarted((x) => x + 1)} />}
+      {btOpen && <BacktestModal modelKey={`run:${r.id}`} onClose={() => setBtOpen(false)} onStarted={() => { setBtStarted((x) => x + 1); setTab("records"); }} />}
       {confirm === "publish" && <BasisModal title={`发布 ${r.run_no} 为生效模型`} confirmText="发布模型"
         desc="发布后新的计算立即改用这个模型（加载约 15 秒）；正在计算的单不受影响。可随时发布其他训练或回退到初始模型。"
         impact={o && <Notice tone={hasBase && o.model < o.baseline ? "warning" : "info"} title={hasBase && o.model < o.baseline ? "新模型回测满足率低于生效模型" : "回测结果"}>

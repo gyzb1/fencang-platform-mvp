@@ -34,8 +34,7 @@ export const api = {
   logout: () => request("POST", "/api/v1/auth/logout"),
   me: () => request("GET", "/api/v1/auth/me"),
   changePassword: (old_password, new_password) => request("POST", "/api/v1/auth/password", { old_password, new_password }),
-  // 大盘与计算记录
-  dashboard: () => request("GET", "/api/v1/dashboard"),
+  // 计算记录
   tasks: (params) => request("GET", "/api/v1/tasks", undefined, params),
   task: (id) => request("GET", `/api/v1/tasks/${id}`),
   taskCompare: (id) => request("GET", `/api/v1/tasks/${id}/compare`),
@@ -78,8 +77,6 @@ export const api = {
   addEndpoint: (body) => request("POST", "/api/v1/integration/endpoints", body),
   deleteEndpoint: (key) => request("DELETE", `/api/v1/integration/endpoints/${key}`),
   testEndpoint: (key) => request("POST", `/api/v1/integration/endpoints/${key}/test`),
-  mcp: () => request("GET", "/api/v1/integration/mcp"),
-  putMcp: (body) => request("PUT", "/api/v1/integration/mcp", body),
   integrationLogs: (params) => request("GET", "/api/v1/integration/logs", undefined, params),
   // 系统管理
   adminMeta: () => request("GET", "/api/v1/admin/meta"),
@@ -98,6 +95,7 @@ export const api = {
   audit: () => request("GET", `${C}/audit`),
   putWarehouse: (name, body) => request("PUT", `${C}/draft/warehouses/${encodeURIComponent(name)}`, body),
   deleteWarehouse: (name, basis) => request("DELETE", `${C}/draft/warehouses/${encodeURIComponent(name)}`, undefined, { basis }),
+  releaseWarehouseRefs: (name) => request("POST", `${C}/draft/warehouses/${encodeURIComponent(name)}/release-references`),
   addStatus: (body) => request("POST", `${C}/draft/status-changes`, body),
   deleteStatus: (id) => request("DELETE", `${C}/draft/status-changes/${id}`),
   estimateCoverage: (body) => request("POST", `${C}/draft/coverage-changes/estimate`, body),

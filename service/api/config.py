@@ -64,6 +64,8 @@ def get_draft(_=Depends(viewer), ctx=Depends(get_ctx)):
     db = ctx["db"]
     d, v = store.draft(db), store.latest(db)
     return {"snapshot": d.snapshot, "base_version": d.base_version, "latest_version": v.id,
+            "latest": {"id": v.id, "created_at": v.created_at.isoformat() if v.created_at else None,
+                       "note": v.note, "kind": v.kind, "author": v.author},
             "updated_at": d.updated_at, "updated_by": d.updated_by,
             "pending": store.pending(db), "validation": analysis.validate(d.snapshot, ctx["model_whs"]())}
 
@@ -113,13 +115,14 @@ class WarehouseIn(BaseModel):
     history_codes: list[int] = []
     history_names: list[str] = []
     initial_status: Optional[str] = None
+    add_to_columns: bool = False
     basis: str = ""
 
 
 @router.put("/draft/warehouses/{name}")
 def put_warehouse(name: str, body: WarehouseIn, user=Depends(current_user), ctx=Depends(get_ctx)):
     need_basis(body.basis)
-    data = body.model_dump(exclude={"basis"})
+    data = body.model_dump(exclude={"basis", "add_to_columns"})
     data["successor"] = data["successor"] or None
     data["size_profile"] = data["size_profile"] or None
 
@@ -132,6 +135,8 @@ def put_warehouse(name: str, body: WarehouseIn, user=Depends(current_user), ctx=
             # 新建的仓在第一条状态记录生效前不参与分仓
             data["initial_status"] = "筹备"
             whs.append(data)
+            if body.add_to_columns and data["order_col"] not in snap["order_wh_columns"]:
+                snap["order_wh_columns"].append(data["order_col"])
             return
         data["initial_status"] = whs[idx].get("initial_status") or "正常"
         if body.name != name:
@@ -149,13 +154,33 @@ def delete_warehouse(name: str, basis: str, user=Depends(current_user), ctx=Depe
     snap = store.draft(ctx["db"]).snapshot
     refs = analysis.references(snap, name)
     if refs or any(s["wh"] == name for s in snap["status_changes"]):
-        raise HTTPException(422, f"{name} 仍被 {len(refs)} 项配置或状态记录引用，请先解除引用")
+        desc = [f"{r['kind']}「{r['item']}」的{r['field']}" for r in refs]
+        n = sum(1 for s in snap["status_changes"] if s["wh"] == name)
+        if n:
+            desc.append(f"{n} 条状态记录")
+        raise HTTPException(422, {"message": f"{name} 暂时删不掉，还被以下配置引用：", "errors": desc})
 
     def fn(s):
         s["warehouses"] = [w for w in s["warehouses"] if w["name"] != name]
         s["order_wh_columns"] = [c for c in s["order_wh_columns"]
                                  if c != next(w["order_col"] for w in snap["warehouses"] if w["name"] == name)]
     return store.edit(ctx["db"], user, "删除仓库", name, fn, {"basis": basis})
+
+
+@router.post("/draft/warehouses/{name}/release-references")
+def release_references(name: str, user=Depends(current_user), ctx=Depends(get_ctx)):
+    """一键解除其它仓指向 name 的字段引用（继任仓 / 尺码参考仓 / 替补仓）。规则类引用不在此列。"""
+    def fn(snap):
+        for w in snap["warehouses"]:
+            if w["name"] == name:
+                continue
+            if w.get("successor") == name:
+                w["successor"] = None
+            if w.get("size_profile") == name:
+                w["size_profile"] = None
+            if name in (w.get("backup") or []):
+                w["backup"] = [b for b in w["backup"] if b != name]
+    return store.edit(ctx["db"], user, "解除仓库引用", name, fn)
 
 
 # ---------------------------------------------------------------- 仓状态
